@@ -1,0 +1,1729 @@
+<!DOCTYPE html>
+<html lang="vi" class="dark">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>K-Erase AI - Xóa Logo Thông Minh</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700;800&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            darkMode: 'class',
+            theme: {
+                extend: {
+                    fontFamily: { sans: ['Inter', 'sans-serif'] },
+                    colors: {
+                        studio: {
+                            950: '#09090b',
+                            900: '#121216',
+                            850: '#18181e',
+                            800: '#1e1e26',
+                            700: '#2b2b36',
+                            600: '#3c3c4a',
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+        input, textarea { user-select: text; -webkit-user-select: text; }
+        body { background-color: #09090b; color: #f4f4f5; overflow: hidden; font-family: 'Inter', sans-serif; }
+        .checkerboard {
+            background-color: #18181e;
+            background-image:
+                linear-gradient(45deg, #22222b 25%, transparent 25%),
+                linear-gradient(-45deg, #22222b 25%, transparent 25%),
+                linear-gradient(45deg, transparent 75%, #22222b 75%),
+                linear-gradient(-45deg, transparent 75%, #22222b 75%);
+            background-size: 16px 16px;
+            background-position: 0 0, 0 8px, 8px -8px, -8px 0px;
+        }
+        ::-webkit-scrollbar { width: 6px; height: 6px; }
+        ::-webkit-scrollbar-track { background: #121216; }
+        ::-webkit-scrollbar-thumb { background: #3c3c4a; border-radius: 9999px; }
+        input[type="range"] {
+            -webkit-appearance: none; appearance: none;
+            background: #2b2b36; height: 5px; border-radius: 9999px; outline: none;
+        }
+        input[type="range"]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 14px; height: 14px; border-radius: 50%;
+            background: #f43f5e; border: 2px solid #f4f4f5; cursor: pointer;
+        }
+        @keyframes laserScan {
+            0% { top: 0%; opacity: 0.9; }
+            50% { top: 98%; opacity: 1; }
+            100% { top: 0%; opacity: 0.9; }
+        }
+        .ai-laser-line {
+            position: absolute; left: 0; right: 0; height: 3px;
+            background: linear-gradient(90deg, transparent, #f43f5e, #a855f7, #38bdf8, transparent);
+            box-shadow: 0 0 18px 4px rgba(244, 63, 94, 0.75);
+            animation: laserScan 1.8s ease-in-out infinite;
+            pointer-events: none; z-index: 40;
+        }
+        #brushCursor {
+            position: fixed; pointer-events: none; border-radius: 50%;
+            border: 1.5px solid rgba(255, 255, 255, 0.95);
+            box-shadow: 0 0 0 1px rgba(0, 0, 0, 0.7), inset 0 0 8px rgba(244, 63, 94, 0.45);
+            transform: translate(-50%, -50%); z-index: 9999; display: none;
+        }
+    </style>
+</head>
+<body class="h-screen w-screen flex flex-col bg-studio-950 text-zinc-100 overflow-hidden">
+
+    <!-- Con trỏ bút tô -->
+    <div id="brushCursor"></div>
+
+    <!-- Toast Notifications -->
+    <div id="toastContainer" class="fixed bottom-4 right-4 z-[120] flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Input file ẩn -->
+    <input type="file" id="mainFileInput" accept="image/png,image/jpeg,image/webp" class="hidden">
+
+    <!-- ==================== HEADER BAR ==================== -->
+    <header class="h-14 bg-studio-900 border-b border-studio-700/80 px-3 sm:px-4 flex items-center justify-between shrink-0 z-30">
+        <!-- Trái: Logo & Đồng bộ thời gian thực -->
+        <div class="flex items-center gap-2.5">
+            <div class="w-8 h-8 rounded-lg bg-gradient-to-br from-rose-500 via-fuchsia-600 to-violet-600 flex items-center justify-center shadow-lg shadow-rose-500/20">
+                <i data-lucide="wand-2" class="w-4 h-4 text-white"></i>
+            </div>
+            <div class="leading-tight">
+                <div class="flex items-center gap-2">
+                    <span class="font-bold text-sm tracking-tight text-white">K-Erase AI</span>
+                    <span id="realtimeBadge" class="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full bg-emerald-500/15 border border-emerald-500/30 text-[10px] font-medium text-emerald-400">
+                        <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span class="hidden sm:inline">Live</span>
+                    </span>
+                </div>
+                <div class="text-[10px] text-zinc-400 hidden sm:block">Xóa Logo Thông Minh</div>
+            </div>
+        </div>
+
+        <!-- Giữa/Phải: Năng lượng Sấm Sét, Mua ⚡, Lịch sử, CSKH, Tài khoản -->
+        <div class="flex items-center gap-1.5 sm:gap-2">
+            <!-- Nút hiển thị số Sấm Sét -->
+            <button id="btnBoltBalance" onclick="openBoltInfoModal()" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-amber-500/15 hover:bg-amber-500/25 border border-amber-500/40 text-amber-300 text-xs font-bold transition" title="Xem chi tiết năng lượng Sấm Sét">
+                <i data-lucide="zap" class="w-3.5 h-3.5 fill-amber-400 text-amber-400"></i>
+                <span id="headerTotalBolts">0</span>
+                <span class="hidden md:inline text-[10px] font-medium text-amber-200/80">(<span id="headerFreeBolts">0</span> miễn phí)</span>
+            </button>
+
+            <!-- Nút Mua Sấm Sét -->
+            <button id="btnBuyBolts" onclick="openTopupModal()" class="hidden items-center gap-1 px-2.5 py-1.5 rounded-lg bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-studio-950 text-xs font-bold shadow transition active:scale-95">
+                <i data-lucide="plus-circle" class="w-3.5 h-3.5"></i>
+                <span>Mua ⚡</span>
+            </button>
+
+            <!-- Nút Lịch sử -->
+            <button id="btnHistory" onclick="openHistoryModal()" class="hidden items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 border border-studio-700/60 text-xs font-medium text-zinc-200 transition">
+                <i data-lucide="history" class="w-3.5 h-3.5 text-violet-400"></i>
+                <span class="hidden lg:inline">Lịch sử</span>
+            </button>
+
+            <!-- Nút CSKH Zalo cố định -->
+            <button onclick="openSupportModal()" class="flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-sky-500/15 hover:bg-sky-500/25 border border-sky-500/35 text-sky-300 text-xs font-medium transition" title="Liên hệ CSKH Zalo 0338994627">
+                <i data-lucide="headphones" class="w-3.5 h-3.5"></i>
+                <span class="hidden md:inline">CSKH Zalo</span>
+            </button>
+
+            <!-- Tài khoản & Đăng xuất -->
+            <div id="userHeaderGroup" class="hidden items-center gap-1.5 pl-1.5 border-l border-studio-700">
+                <div class="hidden sm:flex items-center gap-1.5 px-2 py-1 rounded-lg bg-studio-850 text-xs font-medium text-zinc-200">
+                    <i data-lucide="user" class="w-3.5 h-3.5 text-rose-400"></i>
+                    <span id="headerUsername" class="max-w-[90px] truncate">user</span>
+                </div>
+                <button onclick="logoutUser()" class="p-1.5 rounded-lg bg-studio-800 hover:bg-rose-950/70 hover:text-rose-300 text-zinc-400 transition" title="Đăng xuất">
+                    <i data-lucide="log-out" class="w-4 h-4"></i>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <!-- ==================== MAIN 2-COLUMN WORKSPACE ==================== -->
+    <div class="flex-1 flex flex-col md:flex-row overflow-hidden relative">
+
+        <!-- CỘT TRÁI: BẢNG ĐIỀU KHIỂN XÓA LOGO AI -->
+        <aside class="w-full md:w-80 lg:w-[330px] bg-studio-900 border-b md:border-b-0 md:border-r border-studio-700/80 flex flex-col shrink-0 z-20 max-h-[42vh] md:max-h-none overflow-y-auto">
+            <div class="p-3.5 sm:p-4 space-y-4">
+
+                <!-- 1. Tải ảnh lên / Ảnh mẫu -->
+                <div class="grid grid-cols-2 gap-2">
+                    <button onclick="document.getElementById('mainFileInput').click()" class="py-2.5 px-3 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-700 text-xs font-semibold text-white flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="upload" class="w-4 h-4 text-sky-400"></i> Tải ảnh lên
+                    </button>
+                    <button onclick="loadSampleLogoImage()" class="py-2.5 px-3 rounded-xl bg-studio-800 hover:bg-studio-700 border border-studio-700 text-xs font-medium text-zinc-200 flex items-center justify-center gap-1.5 transition">
+                        <i data-lucide="image" class="w-4 h-4 text-amber-400"></i> Ảnh mẫu Logo
+                    </button>
+                </div>
+
+                <!-- 2. Công cụ Bút tô & Tẩy -->
+                <div class="p-3 rounded-xl bg-studio-850 border border-studio-700/70 space-y-3">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-semibold text-zinc-200">Công cụ tô vùng Logo</span>
+                        <button onclick="clearMask()" class="text-[11px] text-rose-400 hover:text-rose-300 flex items-center gap-1">
+                            <i data-lucide="trash-2" class="w-3 h-3"></i> Xóa vùng tô
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-2 gap-2">
+                        <button id="btnMaskDraw" onclick="setMaskMode('draw')" class="py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white flex items-center justify-center gap-1.5 shadow transition">
+                            <i data-lucide="brush" class="w-3.5 h-3.5"></i> Cọ tô Logo
+                        </button>
+                        <button id="btnMaskErase" onclick="setMaskMode('erase')" class="py-2 rounded-lg text-xs font-medium bg-studio-800 hover:bg-studio-700 text-zinc-300 flex items-center justify-center gap-1.5 transition">
+                            <i data-lucide="eraser" class="w-3.5 h-3.5"></i> Tẩy cọ
+                        </button>
+                    </div>
+
+                    <!-- Kích thước bút -->
+                    <div class="space-y-1.5">
+                        <div class="flex justify-between text-xs">
+                            <span class="text-zinc-300">Cỡ bút <kbd class="px-1 bg-studio-800 rounded text-[10px] text-zinc-400">[ ]</kbd></span>
+                            <span id="valBrushSize" class="font-mono text-rose-400 font-semibold">40px</span>
+                        </div>
+                        <input type="range" id="brushSizeSlider" min="5" max="150" value="40" oninput="updateBrushSize(this.value)" class="w-full">
+                    </div>
+                </div>
+
+                <!-- 3. Ô mô tả tùy chọn -->
+                <div class="space-y-1.5">
+                    <label class="text-xs font-medium text-zinc-200 flex items-center justify-between">
+                        <span>Mô tả vùng tái tạo</span>
+                        <span class="text-[10px] text-zinc-400">Không bắt buộc</span>
+                    </label>
+                    <textarea id="aiPromptInput" rows="2" placeholder="Để trống để AI tự xóa sạch logo & khớp nền tự nhiên..." class="w-full rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 p-2.5 text-xs text-white placeholder-zinc-500 outline-none resize-none"></textarea>
+                </div>
+
+                <!-- 4. Nút lớn XÓA LOGO (-1 ⚡) -->
+                <button id="btnRunErase" onclick="handleEraseLogoClick()" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-rose-600 via-fuchsia-600 to-violet-600 hover:from-rose-500 hover:to-violet-500 text-white font-bold text-sm shadow-lg shadow-rose-600/25 flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                    <i data-lucide="sparkles" class="w-4 h-4"></i>
+                    <span>Xóa Logo (-1 ⚡)</span>
+                </button>
+
+                <!-- 5. Undo / Redo & So sánh Trước / Sau -->
+                <div class="grid grid-cols-3 gap-2">
+                    <button id="btnUndo" onclick="undo()" disabled class="py-2 rounded-lg bg-studio-800 hover:bg-studio-700 disabled:opacity-35 text-xs font-medium flex items-center justify-center gap-1 border border-studio-700/60 transition" title="Hoàn tác (Ctrl+Z)">
+                        <i data-lucide="undo-2" class="w-3.5 h-3.5"></i> Hoàn tác
+                    </button>
+                    <button id="btnRedo" onclick="redo()" disabled class="py-2 rounded-lg bg-studio-800 hover:bg-studio-700 disabled:opacity-35 text-xs font-medium flex items-center justify-center gap-1 border border-studio-700/60 transition" title="Làm lại (Ctrl+Y)">
+                        <i data-lucide="redo-2" class="w-3.5 h-3.5"></i> Làm lại
+                    </button>
+                    <button id="btnCompare" onclick="toggleCompareSplit()" class="py-2 rounded-lg bg-studio-800 hover:bg-studio-700 text-xs font-medium flex items-center justify-center gap-1 border border-studio-700/60 transition" title="So sánh Trước / Sau">
+                        <i data-lucide="columns-2" class="w-3.5 h-3.5 text-emerald-400"></i> So sánh
+                    </button>
+                </div>
+
+                <!-- 6. Nút Xuất File Thông Minh -->
+                <button onclick="openExportModal()" class="w-full py-2.5 rounded-xl bg-studio-800 hover:bg-studio-700 border border-violet-500/40 text-violet-200 font-semibold text-xs flex items-center justify-center gap-2 transition">
+                    <i data-lucide="download" class="w-4 h-4 text-violet-400"></i>
+                    <span>Xuất Ảnh Thông Minh (PNG / JPG / WEBP)</span>
+                </button>
+
+            </div>
+        </aside>
+
+        <!-- CỘT PHẢI: KHUNG CANVAS LỚN -->
+        <main id="workspaceArea" class="flex-1 bg-studio-950 relative overflow-hidden flex items-center justify-center">
+            <!-- Drop Overlay -->
+            <div id="dropOverlay" class="hidden absolute inset-4 rounded-2xl border-2 border-dashed border-rose-500 bg-rose-950/30 backdrop-blur-sm z-50 flex flex-col items-center justify-center pointer-events-none">
+                <i data-lucide="upload-cloud" class="w-12 h-12 text-rose-400 mb-2 animate-bounce"></i>
+                <p class="text-base font-semibold text-white">Thả ảnh vào đây để xóa logo</p>
+            </div>
+
+            <!-- Viewport Zoom/Pan -->
+            <div id="canvasViewport" class="relative origin-center shadow-2xl shadow-black/80 ring-1 ring-white/10 checkerboard" style="transform: translate(0px, 0px) scale(1);">
+                <canvas id="mainCanvas" class="block"></canvas>
+                <canvas id="originalCanvas" class="hidden absolute inset-0 pointer-events-none"></canvas>
+                <canvas id="overlayCanvas" class="absolute inset-0 cursor-crosshair"></canvas>
+
+                <!-- Thanh trượt So sánh Trước / Sau -->
+                <div id="compareDivider" class="hidden absolute top-0 bottom-0 w-0.5 bg-white shadow-[0_0_10px_rgba(0,0,0,0.9)] z-30 cursor-ew-resize" style="left: 50%;">
+                    <div class="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-8 h-8 rounded-full bg-white text-studio-950 flex items-center justify-center shadow-lg">
+                        <i data-lucide="chevrons-left-right" class="w-4 h-4"></i>
+                    </div>
+                    <span class="absolute top-3 right-3 px-2 py-0.5 rounded bg-black/75 text-[10px] font-semibold text-white whitespace-nowrap pointer-events-none">TRƯỚC (Gốc)</span>
+                    <span class="absolute top-3 left-3 px-2 py-0.5 rounded bg-rose-600/90 text-[10px] font-semibold text-white whitespace-nowrap pointer-events-none">SAU (Đã xóa)</span>
+                </div>
+
+                <!-- Loading AI Laser -->
+                <div id="aiLoadingOverlay" class="hidden absolute inset-0 z-40 bg-studio-950/40 backdrop-blur-[1px] flex flex-col items-center justify-center">
+                    <div class="ai-laser-line"></div>
+                    <div class="bg-studio-950/95 border border-rose-500/40 px-5 py-3.5 rounded-2xl shadow-2xl flex items-center gap-3">
+                        <div class="w-5 h-5 border-2 border-rose-500 border-t-transparent rounded-full animate-spin"></div>
+                        <div>
+                            <div class="text-sm font-semibold text-white">AI đang xóa logo & tái tạo nền...</div>
+                            <div class="text-[11px] text-rose-300">Chỉ trừ 1 ⚡ khi xử lý hoàn tất</div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Thanh Zoom & Thông số ảnh dưới cùng -->
+            <div class="absolute bottom-3 left-1/2 -translate-x-1/2 bg-studio-900/90 backdrop-blur-md border border-studio-700/80 rounded-full px-3 py-1 flex items-center gap-3 text-[11px] text-zinc-300 shadow-xl z-20">
+                <span id="statusDimensions" class="font-mono font-medium text-zinc-200">1200 × 800 px</span>
+                <div class="w-px h-3 bg-studio-700"></div>
+                <div class="flex items-center gap-1">
+                    <button onclick="adjustZoom(-0.15)" class="p-1 hover:text-white" title="Thu nhỏ"><i data-lucide="zoom-out" class="w-3.5 h-3.5"></i></button>
+                    <button onclick="fitToScreen()" id="statusZoom" class="font-mono px-1 hover:text-rose-400">100%</button>
+                    <button onclick="adjustZoom(0.15)" class="p-1 hover:text-white" title="Phóng to"><i data-lucide="zoom-in" class="w-3.5 h-3.5"></i></button>
+                </div>
+                <div class="hidden sm:block w-px h-3 bg-studio-700"></div>
+                <span class="hidden sm:inline text-zinc-400">Giữ Space để kéo ảnh</span>
+            </div>
+        </main>
+    </div>
+
+    <!-- ==================== MODAL ĐĂNG NHẬP / TẠO TÀI KHOẢN ==================== -->
+    <div id="authModal" class="fixed inset-0 z-[100] bg-studio-950/90 backdrop-blur-md flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-md shadow-2xl overflow-hidden">
+            <div class="p-6 text-center border-b border-studio-800 bg-gradient-to-b from-rose-950/30 to-transparent">
+                <div class="w-12 h-12 mx-auto rounded-2xl bg-gradient-to-br from-rose-500 via-fuchsia-600 to-violet-600 flex items-center justify-center shadow-lg shadow-rose-500/30 mb-3">
+                    <i data-lucide="wand-2" class="w-6 h-6 text-white"></i>
+                </div>
+                <h2 class="text-lg font-bold text-white">K-Erase AI - Xóa Logo Thông Minh</h2>
+                <p class="text-xs text-zinc-400 mt-1">Tặng ngay <span class="text-amber-400 font-semibold">3 Sấm Sét ⚡ miễn phí</span> mỗi ngày</p>
+            </div>
+
+            <!-- 2 Tab: Đăng nhập / Tạo tài khoản -->
+            <div class="p-5 space-y-4">
+                <div class="grid grid-cols-2 gap-1 p-1 rounded-xl bg-studio-950 border border-studio-800">
+                    <button id="authTabLogin" onclick="switchAuthTab('login')" class="py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white shadow transition">Đăng nhập</button>
+                    <button id="authTabRegister" onclick="switchAuthTab('register')" class="py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition">Tạo tài khoản</button>
+                </div>
+
+                <!-- Form Đăng nhập -->
+                <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-3">
+                    <div>
+                        <label class="text-xs text-zinc-300 font-medium">Tên tài khoản</label>
+                        <input type="text" id="loginUsername" required placeholder="Nhập tên tài khoản..." class="w-full mt-1 rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-300 font-medium">Mật khẩu</label>
+                        <input type="password" id="loginPassword" required placeholder="Nhập mật khẩu..." class="w-full mt-1 rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div id="loginError" class="hidden text-xs text-rose-400 bg-rose-950/50 border border-rose-500/30 rounded-lg p-2.5"></div>
+                    <button type="submit" id="btnLoginSubmit" class="w-full py-3 rounded-xl bg-gradient-to-r from-rose-600 to-violet-600 hover:from-rose-500 hover:to-violet-500 text-white text-sm font-bold shadow-lg transition">
+                        Đăng nhập ngay
+                    </button>
+                    <div class="text-center pt-1">
+                        <button type="button" onclick="openSupportModal()" class="text-xs text-sky-400 hover:underline">Quên mật khẩu? Liên hệ Admin Zalo 0338994627</button>
+                    </div>
+                </form>
+
+                <!-- Form Tạo tài khoản (Đúng 3 ô nhập) -->
+                <form id="registerForm" onsubmit="handleRegister(event)" class="hidden space-y-3">
+                    <div>
+                        <label class="text-xs text-zinc-300 font-medium">Tên tài khoản (không dấu, không khoảng trắng)</label>
+                        <input type="text" id="regUsername" required placeholder="vd: nguyenvana" class="w-full mt-1 rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-300 font-medium">Mật khẩu</label>
+                        <input type="password" id="regPassword" required minlength="6" placeholder="Tối thiểu 6 ký tự..." class="w-full mt-1 rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div>
+                        <label class="text-xs text-zinc-300 font-medium">Xác nhận mật khẩu</label>
+                        <input type="password" id="regConfirmPassword" required minlength="6" placeholder="Nhập lại mật khẩu..." class="w-full mt-1 rounded-xl bg-studio-950 border border-studio-700 focus:border-rose-500 px-3.5 py-2.5 text-sm text-white outline-none">
+                    </div>
+                    <div id="regError" class="hidden text-xs text-rose-400 bg-rose-950/50 border border-rose-500/30 rounded-lg p-2.5"></div>
+                    <button type="submit" id="btnRegSubmit" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white text-sm font-bold shadow-lg transition">
+                        Tạo tài khoản & Nhận 3 ⚡
+                    </button>
+                </form>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL HẾT NĂNG LƯỢNG SẤM SÉT ==================== -->
+    <div id="outOfEnergyModal" class="hidden fixed inset-0 z-[90] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-amber-500/40 rounded-2xl w-full max-w-md shadow-2xl p-6 text-center space-y-4">
+            <div class="w-14 h-14 mx-auto rounded-full bg-amber-500/15 border border-amber-500/40 flex items-center justify-center">
+                <i data-lucide="zap-off" class="w-7 h-7 text-amber-400"></i>
+            </div>
+            <div>
+                <h3 class="text-lg font-bold text-white">Hết năng lượng Sấm Sét hôm nay!</h3>
+                <p class="text-xs text-zinc-400 mt-1">Bạn đã sử dụng hết lượt xóa logo miễn phí hôm nay. Năng lượng miễn phí sẽ tự động hồi lại vào 00:00 ngày mai.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-studio-950 border border-studio-800">
+                <div class="text-[11px] text-zinc-400">Thời gian chờ hồi lại <span id="outFreeLimitTxt" class="text-amber-400 font-semibold">3 ⚡</span> miễn phí</div>
+                <div id="countdownTimer" class="text-2xl font-mono font-bold text-amber-400 mt-1">00:00:00</div>
+            </div>
+            <div class="flex flex-col gap-2 pt-1">
+                <button onclick="closeModal('outOfEnergyModal'); openTopupModal();" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-studio-950 font-bold text-sm shadow-lg flex items-center justify-center gap-2">
+                    <i data-lucide="zap" class="w-4 h-4 fill-studio-950"></i> Mua thêm Sấm Sét ⚡ ngay
+                </button>
+                <button onclick="closeModal('outOfEnergyModal')" class="w-full py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs text-zinc-300">Để sau</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL CHI TIẾT NĂNG LƯỢNG ==================== -->
+    <div id="boltInfoModal" class="hidden fixed inset-0 z-[80] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-sm shadow-2xl overflow-hidden">
+            <div class="px-5 py-4 border-b border-studio-800 flex items-center justify-between">
+                <h3 class="font-bold text-sm flex items-center gap-2"><i data-lucide="zap" class="w-4 h-4 text-amber-400 fill-amber-400"></i> Năng lượng của bạn</h3>
+                <button onclick="closeModal('boltInfoModal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-4 h-4"></i></button>
+            </div>
+            <div class="p-5 space-y-3">
+                <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-semibold text-white">Sấm sét miễn phí hôm nay</div>
+                        <div class="text-[11px] text-zinc-400">Tự động hồi mới mỗi ngày lúc 00:00</div>
+                    </div>
+                    <div id="infoFreeBolts" class="text-xl font-mono font-bold text-emerald-400">3 ⚡</div>
+                </div>
+                <div class="p-3.5 rounded-xl bg-studio-950 border border-studio-800 flex items-center justify-between">
+                    <div>
+                        <div class="text-xs font-semibold text-white">Sấm sét đã mua / Admin tặng</div>
+                        <div class="text-[11px] text-zinc-400">Không hết hạn qua ngày</div>
+                    </div>
+                    <div id="infoPaidBolts" class="text-xl font-mono font-bold text-amber-400">0 ⚡</div>
+                </div>
+                <button onclick="closeModal('boltInfoModal'); openTopupModal();" class="w-full py-2.5 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 text-studio-950 font-bold text-xs">
+                    Mua thêm Sấm Sét ⚡
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL MUA SẤM SÉT & THANH TOÁN QR MOMO ==================== -->
+    <div id="topupModal" class="hidden fixed inset-0 z-[85] bg-black/80 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[92vh]">
+            <div class="px-5 py-4 border-b border-studio-800 flex items-center justify-between">
+                <div class="flex items-center gap-2">
+                    <i data-lucide="zap" class="w-5 h-5 text-amber-400 fill-amber-400"></i>
+                    <h3 class="font-bold text-base">Mua Thêm Sấm Sét ⚡</h3>
+                </div>
+                <button onclick="closeModal('topupModal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+
+            <!-- Bước 1: Chọn gói / Nhập số tiền -->
+            <div id="topupStep1" class="p-5 overflow-y-auto space-y-4">
+                <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 flex items-center justify-between text-xs">
+                    <span class="text-amber-200">Tỷ giá hiện tại:</span>
+                    <span id="topupRateDisplay" class="font-mono font-bold text-amber-400">10.000đ = 10 ⚡</span>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="text-xs font-semibold text-zinc-300">Chọn gói nạp nhanh</label>
+                    <div class="grid grid-cols-2 gap-2.5">
+                        <button onclick="selectTopupAmount(10000)" class="p-3 rounded-xl bg-studio-850 hover:bg-studio-800 border border-studio-700 hover:border-amber-500 text-left transition">
+                            <div class="text-sm font-bold text-white">10.000 đ</div>
+                            <div class="text-xs text-amber-400 font-semibold mt-0.5">+<span class="pkg-bolts" data-amt="10000">10</span> ⚡</div>
+                        </button>
+                        <button onclick="selectTopupAmount(20000)" class="p-3 rounded-xl bg-studio-850 hover:bg-studio-800 border border-studio-700 hover:border-amber-500 text-left transition">
+                            <div class="text-sm font-bold text-white">20.000 đ</div>
+                            <div class="text-xs text-amber-400 font-semibold mt-0.5">+<span class="pkg-bolts" data-amt="20000">20</span> ⚡</div>
+                        </button>
+                        <button onclick="selectTopupAmount(50000)" class="p-3 rounded-xl bg-studio-850 hover:bg-studio-800 border border-studio-700 hover:border-amber-500 text-left transition">
+                            <div class="text-sm font-bold text-white">50.000 đ</div>
+                            <div class="text-xs text-amber-400 font-semibold mt-0.5">+<span class="pkg-bolts" data-amt="50000">50</span> ⚡</div>
+                        </button>
+                        <button onclick="selectTopupAmount(100000)" class="p-3 rounded-xl bg-studio-850 hover:bg-studio-800 border border-studio-700 hover:border-amber-500 text-left transition">
+                            <div class="text-sm font-bold text-white">100.000 đ</div>
+                            <div class="text-xs text-amber-400 font-semibold mt-0.5">+<span class="pkg-bolts" data-amt="100000">100</span> ⚡</div>
+                        </button>
+                    </div>
+                </div>
+
+                <div class="space-y-1.5">
+                    <label class="text-xs font-semibold text-zinc-300">Hoặc nhập số tiền tùy ý (VNĐ)</label>
+                    <input type="number" id="customTopupAmount" value="10000" min="10000" step="1000" oninput="updateTopupPreview()" class="w-full rounded-xl bg-studio-950 border border-studio-700 focus:border-amber-500 px-3.5 py-2.5 text-sm font-mono text-white outline-none">
+                    <div class="flex items-center justify-between text-xs pt-1">
+                        <span class="text-zinc-400">Số Sấm Sét sẽ nhận được:</span>
+                        <span id="topupReceiveBolts" class="text-base font-mono font-bold text-amber-400">10 ⚡</span>
+                    </div>
+                </div>
+
+                <button onclick="proceedToPaymentQR()" class="w-full py-3 rounded-xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-400 hover:to-orange-400 text-studio-950 font-bold text-sm shadow-lg transition">
+                    Tiếp tục thanh toán QR →
+                </button>
+            </div>
+
+            <!-- Bước 2: Hiển thị QR MoMo / Cổng thanh toán -->
+            <div id="topupStep2" class="hidden p-5 overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between">
+                    <button onclick="showTopupStep(1)" class="text-xs text-zinc-400 hover:text-white flex items-center gap-1">
+                        <i data-lucide="arrow-left" class="w-3.5 h-3.5"></i> Đổi số tiền
+                    </button>
+                    <span id="payProviderBadge" class="px-2.5 py-1 rounded-full bg-pink-600/20 border border-pink-500/40 text-pink-300 text-xs font-bold">MoMo</span>
+                </div>
+
+                <div class="flex flex-col items-center bg-white rounded-2xl p-4 shadow-inner">
+                    <img id="payQrImage" src="" alt="Mã QR Thanh Toán" class="w-48 h-48 object-contain rounded-lg">
+                    <div class="text-[11px] text-zinc-600 font-medium mt-2">Quét mã QR bằng ứng dụng <span id="payProviderText" class="font-bold text-pink-600">MoMo</span></div>
+                </div>
+
+                <div class="space-y-2 text-xs bg-studio-950 p-3.5 rounded-xl border border-studio-800">
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-400">Số tài khoản / SĐT:</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="payAccNumber" class="font-mono font-bold text-white">0338994627</span>
+                            <button onclick="copyText(document.getElementById('payAccNumber').textContent)" class="text-sky-400 hover:text-sky-300"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-400">Chủ tài khoản:</span>
+                        <span id="payAccName" class="font-semibold text-white">ADMIN K-ERASE</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-400">Số tiền cần chuyển:</span>
+                        <span id="payAmountDisplay" class="font-mono font-bold text-amber-400 text-sm">10.000 đ</span>
+                    </div>
+                    <div class="flex items-center justify-between">
+                        <span class="text-zinc-400">Nội dung chuyển khoản:</span>
+                        <div class="flex items-center gap-1.5">
+                            <span id="payNoteDisplay" class="font-mono font-bold text-emerald-400">NAP USER 1234</span>
+                            <button onclick="copyText(document.getElementById('payNoteDisplay').textContent)" class="text-sky-400 hover:text-sky-300"><i data-lucide="copy" class="w-3.5 h-3.5"></i></button>
+                        </div>
+                    </div>
+                </div>
+
+                <button id="btnConfirmPaid" onclick="confirmPaymentDone()" class="w-full py-3 rounded-xl bg-gradient-to-r from-emerald-600 to-teal-600 hover:from-emerald-500 hover:to-teal-500 text-white font-bold text-sm shadow-lg flex items-center justify-center gap-2 transition">
+                    <i data-lucide="check-circle-2" class="w-4 h-4"></i> Tôi đã thanh toán (+<span id="payConfirmBolts">10</span> ⚡)
+                </button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL LỊCH SỬ (SỬ DỤNG & NẠP TIỀN) ==================== -->
+    <div id="historyModal" class="hidden fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-xl shadow-2xl overflow-hidden flex flex-col max-h-[85vh]">
+            <div class="px-5 py-4 border-b border-studio-800 flex items-center justify-between">
+                <h3 class="font-bold text-base flex items-center gap-2"><i data-lucide="history" class="w-4 h-4 text-violet-400"></i> Lịch sử hoạt động</h3>
+                <button onclick="closeModal('historyModal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-3 border-b border-studio-800 grid grid-cols-2 gap-1.5 bg-studio-950/60">
+                <button id="histTabUsage" onclick="switchHistoryTab('usage')" class="py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white">Lịch sử xóa logo</button>
+                <button id="histTabTx" onclick="switchHistoryTab('tx')" class="py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white">Lịch sử nạp Sấm Sét</button>
+            </div>
+            <div id="historyContent" class="flex-1 overflow-y-auto p-4 space-y-2 text-xs">
+                <div class="text-center text-zinc-500 py-8">Đang tải dữ liệu thời gian thực...</div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL CSKH ZALO / QUÊN MẬT KHẨU ==================== -->
+    <div id="supportModal" class="hidden fixed inset-0 z-[110] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-sky-500/40 rounded-2xl w-full max-w-sm shadow-2xl p-6 text-center space-y-4">
+            <div class="w-12 h-12 mx-auto rounded-full bg-sky-500/15 border border-sky-500/40 flex items-center justify-center">
+                <i data-lucide="headphones" class="w-6 h-6 text-sky-400"></i>
+            </div>
+            <div>
+                <h3 class="text-base font-bold text-white">Chăm Sóc Khách Hàng & Quên Mật Khẩu</h3>
+                <p class="text-xs text-zinc-400 mt-1">Liên hệ trực tiếp Admin qua Zalo để được cấp lại mật khẩu hoặc hỗ trợ nạp Sấm Sét nhanh chóng.</p>
+            </div>
+            <div class="p-3 rounded-xl bg-studio-950 border border-studio-800 flex items-center justify-between">
+                <span class="text-xs text-zinc-400">Zalo Admin:</span>
+                <div class="flex items-center gap-2">
+                    <span id="supportZaloNumber" class="font-mono font-bold text-sky-400 text-sm">0338994627</span>
+                    <button onclick="copyText(document.getElementById('supportZaloNumber').textContent)" class="p-1.5 rounded-lg bg-studio-800 hover:bg-studio-700 text-zinc-200" title="Sao chép số Zalo">
+                        <i data-lucide="copy" class="w-3.5 h-3.5"></i>
+                    </button>
+                </div>
+            </div>
+            <div class="flex flex-col gap-2">
+                <a id="supportZaloLink" href="https://zalo.me/0338994627" target="_blank" rel="noopener noreferrer" class="w-full py-2.5 rounded-xl bg-sky-600 hover:bg-sky-500 text-white font-bold text-xs flex items-center justify-center gap-2 transition">
+                    <i data-lucide="external-link" class="w-4 h-4"></i> Mở Zalo chat ngay
+                </a>
+                <button onclick="closeModal('supportModal')" class="w-full py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-xs text-zinc-300">Đóng</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== MODAL XUẤT FILE THÔNG MINH ==================== -->
+    <div id="exportModal" class="hidden fixed inset-0 z-[85] bg-black/75 backdrop-blur-sm flex items-center justify-center p-4">
+        <div class="bg-studio-900 border border-studio-700 rounded-2xl w-full max-w-lg shadow-2xl overflow-hidden flex flex-col max-h-[90vh]">
+            <div class="px-5 py-4 border-b border-studio-800 flex items-center justify-between">
+                <h3 class="font-bold text-base flex items-center gap-2"><i data-lucide="download" class="w-5 h-5 text-violet-400"></i> Xuất File Thông Minh</h3>
+                <button onclick="closeModal('exportModal')" class="text-zinc-400 hover:text-white"><i data-lucide="x" class="w-5 h-5"></i></button>
+            </div>
+            <div class="p-5 overflow-y-auto space-y-4">
+                <div class="flex items-center justify-between p-3 rounded-xl bg-studio-950 border border-studio-800">
+                    <div>
+                        <div class="text-[11px] text-zinc-400">Kích thước thật ảnh gốc</div>
+                        <div id="exportOrigDims" class="text-sm font-mono font-bold text-white">1200 × 800 px</div>
+                    </div>
+                    <div class="text-right">
+                        <div class="text-[11px] text-zinc-400">Dung lượng dự kiến</div>
+                        <div id="exportEstSize" class="text-sm font-mono font-bold text-emerald-400">~ 450 KB</div>
+                    </div>
+                </div>
+
+                <div class="space-y-2.5">
+                    <div class="flex items-center justify-between">
+                        <label class="text-xs font-semibold text-zinc-200">Kích thước xuất (px)</label>
+                        <button id="btnLockRatio" onclick="toggleExportLockRatio()" class="flex items-center gap-1 text-xs text-violet-400 font-medium">
+                            <i data-lucide="lock" class="w-3.5 h-3.5"></i> Khóa tỷ lệ gốc
+                        </button>
+                    </div>
+                    <div class="grid grid-cols-2 gap-3">
+                        <div>
+                            <span class="text-[11px] text-zinc-400">Chiều rộng (Width)</span>
+                            <input type="number" id="exportWidth" min="16" max="10000" oninput="onExportDimInput('w')" class="w-full mt-1 rounded-lg bg-studio-950 border border-studio-700 px-3 py-2 text-sm font-mono text-white outline-none">
+                        </div>
+                        <div>
+                            <span class="text-[11px] text-zinc-400">Chiều cao (Height)</span>
+                            <input type="number" id="exportHeight" min="16" max="10000" oninput="onExportDimInput('h')" class="w-full mt-1 rounded-lg bg-studio-950 border border-studio-700 px-3 py-2 text-sm font-mono text-white outline-none">
+                        </div>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5">
+                        <button onclick="setExportScale(0.5)" class="px-2.5 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-[11px] font-mono">0.5x</button>
+                        <button onclick="setExportScale(1)" class="px-2.5 py-1 rounded-md bg-violet-600/30 border border-violet-500/50 text-violet-200 text-[11px] font-mono">1x (Gốc)</button>
+                        <button onclick="setExportScale(2)" class="px-2.5 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-[11px] font-mono">2x</button>
+                        <button onclick="setExport4K()" class="px-2.5 py-1 rounded-md bg-studio-800 hover:bg-studio-700 text-[11px] font-mono text-amber-300">4K (3840px)</button>
+                    </div>
+                </div>
+
+                <div class="space-y-2">
+                    <label class="text-xs font-semibold text-zinc-200">Định dạng tệp</label>
+                    <div class="grid grid-cols-3 gap-2">
+                        <button onclick="setExportFormat('image/png')" data-fmt="image/png" class="fmt-btn py-2 rounded-xl bg-violet-600 text-white text-xs font-bold">PNG</button>
+                        <button onclick="setExportFormat('image/jpeg')" data-fmt="image/jpeg" class="fmt-btn py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-300 text-xs font-bold">JPG</button>
+                        <button onclick="setExportFormat('image/webp')" data-fmt="image/webp" class="fmt-btn py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-300 text-xs font-bold">WEBP</button>
+                    </div>
+                </div>
+
+                <div id="exportQualityWrap" class="hidden space-y-1.5">
+                    <div class="flex justify-between text-xs">
+                        <span class="text-zinc-300">Chất lượng nén</span>
+                        <span id="exportQualityVal" class="font-mono text-emerald-400 font-semibold">92%</span>
+                    </div>
+                    <input type="range" id="exportQualitySlider" min="10" max="100" value="92" oninput="updateExportEstimate()" class="w-full">
+                </div>
+            </div>
+            <div class="px-5 py-4 border-t border-studio-800 flex justify-end gap-2">
+                <button onclick="closeModal('exportModal')" class="px-4 py-2 rounded-xl bg-studio-800 text-xs">Đóng</button>
+                <button onclick="executeExport()" class="px-6 py-2 rounded-xl bg-gradient-to-r from-violet-600 to-fuchsia-600 text-white text-xs font-semibold">Tải xuống ngay</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==================== SUPABASE + APP LOGIC ==================== -->
+    <script type="module">
+        lucide.createIcons();
+        // ==================== SUPABASE CLIENT + DATA COMPATIBILITY LAYER ====================
+        import { createClient } from "https://esm.sh/@supabase/supabase-js@2";
+        const SUPABASE_URL = "https://YOUR_PROJECT_REF.supabase.co";
+        const SUPABASE_PUBLISHABLE_KEY = "YOUR_SUPABASE_PUBLISHABLE_KEY";
+        const supabase = createClient(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {
+            auth: { persistSession: true, autoRefreshToken: true, detectSessionInUrl: true }
+        });
+        window.kEraseSupabase = supabase;
+        const db = {};
+        let authUser = null; // Giữ tên biến cũ để tương thích phần giao diện; đây là Supabase Auth user.
+        const auth = supabase.auth;
+
+        const legacyToProfile = (row) => row ? ({
+            ...row,
+            freeBolts: Number(row.free_bolts ?? 0),
+            freeEnergy: Number(row.free_bolts ?? 0),
+            paidBolts: Number(row.paid_bolts ?? 0),
+            paidEnergy: Number(row.paid_bolts ?? 0),
+            lastResetDate: row.last_reset_date,
+            dailyLimitUsed: Number(row.daily_limit_used ?? 0),
+            totalErases: Number(row.total_erases ?? 0),
+            createdAt: row.created_at,
+            username: row.username
+        }) : null;
+        const legacyToTransaction = (row) => row ? ({
+            ...row,
+            amountVnd: Number(row.amount_vnd ?? 0),
+            paymentMethod: row.payment_method || row.provider || '',
+            transferNote: row.transfer_note || row.note || '',
+            createdAt: row.created_at,
+            processedAt: row.processed_at
+        }) : null;
+        const legacyToLog = (row) => row ? ({
+            ...row, remainingTotal: row.remaining_total, timestamp: row.timestamp || row.created_at
+        }) : null;
+        const legacyToAuditLog = (row) => row ? ({
+            ...row, admin: row.admin_username, timestamp: row.timestamp
+        }) : null;
+        function settingsRowToLegacy(row) {
+            if (!row) return null;
+            const cfg = {
+                pricePer10kVnd: row.price_per_10k_vnd, vndPerBolt: row.vnd_per_bolt,
+                dailyFreeLimit: row.daily_free_limit, bonusPercent: row.bonus_percent,
+                minTopupVnd: row.min_topup_vnd, packages: row.packages || [],
+                activePaymentMethod: row.active_payment_method, allowMultipleGateways: row.allow_multiple_gateways,
+                paymentConfig: row.payment_config || {}, transferPrefix: row.transfer_prefix,
+                autoApprove: false, autoApprovePayment: false, supportZalo: row.support_zalo,
+                announcementBanner: row.announcement_banner, maintenanceMode: row.maintenance_mode
+            };
+            const gw = cfg.activePaymentMethod || 'momo', pc = cfg.paymentConfig;
+            if (gw === 'vietqr') { cfg.paymentProvider='VietQR'; cfg.paymentAccountNumber=pc.vietqr?.accountNumber||''; cfg.paymentAccountName=pc.vietqr?.accountName||''; cfg.paymentBankCode=pc.vietqr?.bankCode||''; cfg.paymentQrUrl=''; }
+            else if (gw === 'zalopay') { cfg.paymentProvider='ZaloPay'; cfg.paymentAccountNumber=pc.zalopay?.phone||''; cfg.paymentAccountName=pc.zalopay?.name||''; cfg.paymentQrUrl=pc.zalopay?.qrUrl||''; }
+            else if (gw === 'custom') { cfg.paymentProvider=pc.custom?.name||'Khác'; cfg.paymentAccountNumber=pc.custom?.info||''; cfg.paymentAccountName=''; cfg.paymentQrUrl=pc.custom?.qrBase64||''; }
+            else { cfg.paymentProvider='MoMo'; cfg.paymentAccountNumber=pc.momo?.phone||'0338994627'; cfg.paymentAccountName=pc.momo?.name||'ADMIN K-ERASE'; cfg.paymentQrUrl=pc.momo?.qrUrl||''; }
+            cfg.pricePerBolt = cfg.vndPerBolt || Math.round(10000/(cfg.pricePer10kVnd||10));
+            return cfg;
+        }
+        function profilePatchToDb(patch) {
+            const m = { freeBolts:'free_bolts', freeEnergy:'free_bolts', paidBolts:'paid_bolts', paidEnergy:'paid_bolts', lastResetDate:'last_reset_date', dailyLimitUsed:'daily_limit_used', totalErases:'total_erases', createdAt:'created_at' };
+            const out = {}; for (const [k,v] of Object.entries(patch || {})) out[m[k] || k] = v; return out;
+        }
+        function settingsPatchToDb(patch) {
+            const m={pricePer10kVnd:'price_per_10k_vnd',vndPerBolt:'vnd_per_bolt',dailyFreeLimit:'daily_free_limit',bonusPercent:'bonus_percent',minTopupVnd:'min_topup_vnd',packages:'packages',activePaymentMethod:'active_payment_method',allowMultipleGateways:'allow_multiple_gateways',paymentConfig:'payment_config',transferPrefix:'transfer_prefix',autoApprove:'auto_approve',supportZalo:'support_zalo',announcementBanner:'announcement_banner',maintenanceMode:'maintenance_mode'};
+            const out={updated_at:new Date().toISOString()};
+            for(const [k,v] of Object.entries(patch||{})){if(m[k])out[m[k]]=v;}
+            return out;
+        }
+        function pathRef(kind, id=null) { return { __supabaseRef:true, kind, id }; }
+        function doc(_db, ...parts) {
+            const p = parts.map(String); const i = p.lastIndexOf('users');
+            if (i >= 0 && i === p.length - 2) return pathRef('profiles', p[p.length-1]);
+            const tx = p.lastIndexOf('transactions'); if (tx >= 0 && tx === p.length - 2) return pathRef('transactions', p[p.length-1]);
+            if (p.includes('settings') || p.includes('system_config')) return pathRef('app_settings', 'system');
+            if (p.includes('session')) return pathRef('session', 'current');
+            const lg = p.lastIndexOf('logs'); if (lg >= 0 && lg === p.length - 2) return pathRef('audit_logs', p[p.length-1]);
+            return pathRef('unknown', p[p.length-1]);
+        }
+        function collection(_db, ...parts) {
+            const last = String(parts[parts.length-1] || '');
+            const map = { users:'profiles', transactions:'transactions', usage_logs:'usage_logs', logs:'audit_logs' };
+            return pathRef(map[last] || last);
+        }
+        async function getDoc(ref) {
+            if (ref.kind === 'session') return { exists:()=>false, data:()=>undefined };
+            let q;
+            if (ref.kind === 'profiles') q = await supabase.from('profiles').select('*').eq('username', ref.id).maybeSingle();
+            else if (ref.kind === 'app_settings') q = await supabase.from('app_settings').select('*').eq('id',true).maybeSingle();
+            else if (ref.kind === 'transactions') q = await supabase.from('transactions').select('*').eq('id', ref.id).maybeSingle();
+            else if (ref.kind === 'audit_logs') q = await supabase.from('audit_logs').select('*').eq('id', ref.id).maybeSingle();
+            else throw new Error('Bảng dữ liệu không được hỗ trợ: '+ref.kind);
+            if (q.error) throw q.error;
+            let row=q.data;
+            if (ref.kind==='app_settings') row=settingsRowToLegacy(row);
+            if (ref.kind==='profiles') row=legacyToProfile(row);
+            if (ref.kind==='transactions') row=legacyToTransaction(row);
+            if (ref.kind==='usage_logs') row=legacyToLog(row);
+            return { exists:()=>!!row, data:()=>row, id:ref.id };
+        }
+        async function fetchCollection(ref) {
+            let q;
+            if (ref.kind==='profiles') q=await supabase.from('profiles').select('*').order('created_at',{ascending:false});
+            else if (ref.kind==='transactions') q=await supabase.from('transactions').select('*').order('created_at',{ascending:false});
+            else if (ref.kind==='usage_logs') q=await supabase.from('usage_logs').select('*').order('timestamp',{ascending:false});
+            else if (ref.kind==='audit_logs') q=await supabase.from('audit_logs').select('*').order('timestamp',{ascending:false});
+            else if (ref.kind==='app_settings') q=await supabase.from('app_settings').select('*').eq('id',true);
+            else throw new Error('Bảng dữ liệu không được hỗ trợ: '+ref.kind);
+            if(q.error) throw q.error;
+            let rows=q.data||[];
+            if(ref.kind==='profiles') rows=rows.map(legacyToProfile);
+            if(ref.kind==='transactions') rows=rows.map(legacyToTransaction);
+            if(ref.kind==='usage_logs') rows=rows.map(legacyToLog);
+            if(ref.kind==='app_settings') rows=rows.map(settingsRowToLegacy);
+            if(ref.kind==='audit_logs') rows=rows.map(legacyToAuditLog);
+            return { docs: rows.map((row)=>({ id:row.id, data:()=>row, exists:()=>true })) };
+        }
+        async function setDoc(ref, data) {
+            if(ref.kind==='session') return;
+            if(ref.kind!=='app_settings') throw new Error('Không ghi trực tiếp hồ sơ người dùng. Hãy dùng Supabase Auth/Edge Function.');
+            const {data:old,error:readErr}=await supabase.from('app_settings').select('*').eq('id',true).maybeSingle();
+            if(readErr) throw readErr;
+            const {error}=await supabase.from('app_settings').update(settingsPatchToDb(data||{})).eq('id',true);
+            if(error) throw error;
+        }
+        async function updateDoc(ref, patch) {
+            if(ref.kind==='app_settings') {
+                const {data:old,error:readErr}=await supabase.from('app_settings').select('*').eq('id',true).single();
+                if(readErr) throw readErr;
+                const {error}=await supabase.from('app_settings').update(settingsPatchToDb(patch||{})).eq('id',true);
+                if(error) throw error; return;
+            }
+            if(ref.kind==='profiles') { const {error}=await supabase.from('profiles').update(profilePatchToDb(patch)).eq('username',ref.id); if(error) throw error; return; }
+            if(ref.kind==='transactions') { const p={...(patch||{})}; if(p.status) p.status=p.status; if(p.processedAt){p.processed_at=p.processedAt;delete p.processedAt;} const {error}=await supabase.from('transactions').update(p).eq('id',ref.id); if(error) throw error; return; }
+            throw new Error('Không hỗ trợ cập nhật '+ref.kind);
+        }
+        async function deleteDoc(ref) {
+            if(ref.kind==='profiles') { const {error}=await supabase.functions.invoke('admin-users',{body:{action:'delete',username:ref.id}}); if(error) throw error; return; }
+            if(ref.kind==='transactions') { const {error}=await supabase.from('transactions').delete().eq('id',ref.id); if(error) throw error; return; }
+            throw new Error('Không hỗ trợ xóa '+ref.kind);
+        }
+        async function addDoc(ref, data) {
+            const d={...(data||{})}; let table, row;
+            if(ref.kind==='transactions') {
+                table='transactions'; let userId=authUser?.id || null;
+                if(d.username && (!userId || d.username !== (authUser?.user_metadata?.username))) { const u=await supabase.from('profiles').select('id').eq('username',d.username).maybeSingle(); if(u.error) throw u.error; userId=u.data?.id || userId; }
+                row={user_id:userId,username:d.username,amount_vnd:d.amountVnd??d.amount_vnd,bolts:d.bolts,provider:d.provider||d.paymentMethod||d.payment_method||'',payment_method:d.paymentMethod||d.provider||'',note:d.note||d.transferNote||'',transfer_note:d.transferNote||d.note||'',status:d.status||'pending',created_at:d.createdAt||new Date().toISOString()};
+            } else if(ref.kind==='usage_logs') {
+                table='usage_logs'; row={user_id:authUser?.id,username:d.username,prompt:d.prompt||'',source:d.source||'free',remaining_total:d.remainingTotal??null,timestamp:d.timestamp||new Date().toISOString()};
+            } else if(ref.kind==='audit_logs') {
+                table='audit_logs'; row={admin_user_id:authUser?.id,admin_username:d.admin||authUser?.user_metadata?.username||'admin',action:d.action||'',detail:d.detail||'',timestamp:d.timestamp||new Date().toISOString()};
+            } else throw new Error('Không hỗ trợ thêm vào '+ref.kind);
+            const {data:inserted,error}=await supabase.from(table).insert(row).select('*').single();
+            if(error) throw error;
+            return {id:inserted.id};
+        }
+        function onSnapshot(ref, callback, errorCallback=()=>{}) {
+            let stopped=false, channel=null;
+            const refresh=async()=>{ if(stopped)return; try { if(ref.id!==null && ref.id!==undefined){ const snap=await getDoc(ref); callback(snap); } else { const snap=await fetchCollection(ref); callback(snap); } } catch(e){ errorCallback(e); } };
+            refresh();
+            const tableMap={profiles:'profiles',app_settings:'app_settings',transactions:'transactions',usage_logs:'usage_logs',audit_logs:'audit_logs'};
+            const table=tableMap[ref.kind];
+            if(table) {
+                channel=supabase.channel('watch-'+table+'-'+Math.random().toString(36).slice(2))
+                    .on('postgres_changes',{event:'*',schema:'public',table},refresh).subscribe();
+            }
+            return ()=>{stopped=true;if(channel) supabase.removeChannel(channel);};
+        }
+        const usernameEmail = (username) => `${String(username).toLowerCase()}@k-erase-ai.invalid`;
+        async function fetchMyProfile(userId) {
+            const {data,error}=await supabase.from('profiles').select('*').eq('id',userId).single();
+            if(error) throw error; return legacyToProfile(data);
+        }
+        async function invokeAdminUsers(body) {
+            const {data,error}=await supabase.functions.invoke('admin-users',{body});
+            if(error) throw error; return data;
+        }
+        function publicConfigFromAdmin(cfg={}) {
+            const c={dailyFreeLimit:cfg.dailyFreeLimit??3,pricePerBolt:cfg.vndPerBolt||Math.round(10000/(cfg.pricePer10kVnd||10)),minTopupVnd:cfg.minTopupVnd||10000,supportZalo:cfg.supportZalo||'0338994627',autoApprovePayment:false};
+            const gw=cfg.activePaymentMethod||'momo', pc=cfg.paymentConfig||{};
+            if(gw==='vietqr'){c.paymentProvider='VietQR';c.paymentAccountNumber=pc.vietqr?.accountNumber||'';c.paymentAccountName=pc.vietqr?.accountName||'';c.paymentBankCode=pc.vietqr?.bankCode||'';c.paymentQrUrl='';}
+            else if(gw==='zalopay'){c.paymentProvider='ZaloPay';c.paymentAccountNumber=pc.zalopay?.phone||'';c.paymentAccountName=pc.zalopay?.name||'';c.paymentQrUrl=pc.zalopay?.qrUrl||'';}
+            else if(gw==='custom'){c.paymentProvider=pc.custom?.name||'Khác';c.paymentAccountNumber=pc.custom?.info||'';c.paymentAccountName='';c.paymentQrUrl=pc.custom?.qrBase64||'';}
+            else {c.paymentProvider='MoMo';c.paymentAccountNumber=pc.momo?.phone||'0338994627';c.paymentAccountName=pc.momo?.name||'ADMIN K-ERASE';c.paymentQrUrl=pc.momo?.qrUrl||'';}
+            return c;
+        }
+
+        const appId = 'k-erase-ai-app';
+
+        // Cấu hình hệ thống mặc định (sẽ đồng bộ từ Supabase Database /artifacts/{appId}/public/data/system_config/main)
+        let systemConfig = {
+            dailyFreeLimit: 3,
+            pricePerBolt: 1000,
+            minTopupVnd: 10000,
+            paymentProvider: "MoMo",
+            paymentAccountNumber: "0338994627",
+            paymentAccountName: "ADMIN K-ERASE",
+            paymentBankCode: "MOMO",
+            paymentQrUrl: "",
+            supportZalo: "0338994627",
+            autoApprovePayment: false
+        };
+
+        let currentUser = null; // Dữ liệu tài khoản đang đăng nhập từ Supabase Database
+        let unsubUserDoc = null;
+        let unsubUsageLogs = null;
+        let unsubTransactions = null;
+        let userUsageLogs = [];
+        let userTransactions = [];
+        let activeHistoryTab = 'usage';
+        let pendingOrder = null;
+
+        // Lấy ngày hiện tại theo múi giờ Việt Nam (YYYY-MM-DD)
+        function getVietnamTodayStr() {
+            const parts = new Intl.DateTimeFormat('en-CA', {
+                timeZone: 'Asia/Ho_Chi_Minh',
+                year: 'numeric', month: '2-digit', day: '2-digit'
+            }).formatToParts(new Date());
+            const y = parts.find(p => p.type === 'year').value;
+            const m = parts.find(p => p.type === 'month').value;
+            const d = parts.find(p => p.type === 'day').value;
+            return `${y}-${m}-${d}`;
+        }
+
+        // Khởi động Supabase Auth + Database
+        async function initSupabase() {
+            if (SUPABASE_URL.includes('YOUR_PROJECT_REF') || SUPABASE_PUBLISHABLE_KEY.startsWith('YOUR_')) {
+                showToast('Hãy điền Project URL và Publishable Key của Supabase trong index.html', 'error'); return;
+            }
+            try {
+                const { data:{session}, error } = await supabase.auth.getSession();
+                if (error) throw error;
+                authUser = session?.user || null;
+                await ensureSystemConfig();
+                listenSystemConfig();
+                if (authUser) {
+                    const profile = await fetchMyProfile(authUser.id);
+                    if (profile && profile.status !== 'banned') startUserSession(profile.username);
+                    else await supabase.auth.signOut();
+                }
+            } catch (err) {
+                console.error('Supabase init error:', err);
+                showToast('Lỗi kết nối Supabase: ' + (err.message || 'Vui lòng kiểm tra cấu hình'), 'error');
+            }
+        }
+
+        async function ensureSystemConfig() {
+            const snap = await getDoc(doc(db, 'artifacts', appId, 'public', 'data', 'system_config', 'main'));
+            if (snap.exists()) systemConfig = { ...systemConfig, ...publicConfigFromAdmin(snap.data()), ...snap.data() };
+            applySystemConfigToUI();
+        }
+
+        function listenSystemConfig() {
+            onSnapshot(doc(db, 'artifacts', appId, 'public', 'data', 'system_config', 'main'), (snap) => {
+                if (snap.exists()) {
+                    systemConfig = { ...systemConfig, ...publicConfigFromAdmin(snap.data()), ...snap.data() };
+                    applySystemConfigToUI();
+                }
+            }, (err) => console.error('Supabase config listener error:', err));
+        }
+
+        function applySystemConfigToUI() {
+            const zalo = systemConfig.supportZalo || '0338994627';
+            document.getElementById('supportZaloNumber').textContent = zalo;
+            document.getElementById('supportZaloLink').href = `https://zalo.me/${zalo}`;
+            document.getElementById('outFreeLimitTxt').textContent = `${systemConfig.dailyFreeLimit} ⚡`;
+
+            const boltsPer10k = Math.floor(10000 / (systemConfig.pricePerBolt || 1000));
+            document.getElementById('topupRateDisplay').textContent = `10.000đ = ${boltsPer10k} ⚡`;
+            document.querySelectorAll('.pkg-bolts').forEach(el => {
+                const amt = parseInt(el.dataset.amt);
+                el.textContent = Math.floor(amt / (systemConfig.pricePerBolt || 1000));
+            });
+            document.getElementById('customTopupAmount').min = systemConfig.minTopupVnd || 10000;
+            updateTopupPreview();
+        }
+
+        // ==================== ĐĂNG KÝ / ĐĂNG NHẬP / ĐĂNG XUẤT ====================
+        window.switchAuthTab = (tab) => {
+            const isLogin = tab === 'login';
+            document.getElementById('loginForm').classList.toggle('hidden', !isLogin);
+            document.getElementById('registerForm').classList.toggle('hidden', isLogin);
+            document.getElementById('authTabLogin').className = isLogin
+                ? 'py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white shadow transition'
+                : 'py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition';
+            document.getElementById('authTabRegister').className = !isLogin
+                ? 'py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white shadow transition'
+                : 'py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white transition';
+            document.getElementById('loginError').classList.add('hidden');
+            document.getElementById('regError').classList.add('hidden');
+        };
+
+        window.handleRegister = async (e) => {
+            e.preventDefault();
+            if (!supabase) return showToast('Supabase chưa được cấu hình', 'error');
+            const errEl = document.getElementById('regError'); errEl.classList.add('hidden');
+            const rawUser = document.getElementById('regUsername').value.trim().toLowerCase();
+            const pass = document.getElementById('regPassword').value;
+            const confirmPass = document.getElementById('regConfirmPassword').value;
+            if (!/^[a-z0-9_]{3,24}$/.test(rawUser)) { errEl.textContent='Tên tài khoản chỉ gồm chữ thường không dấu, số hoặc dấu gạch dưới (3-24 ký tự).'; errEl.classList.remove('hidden'); return; }
+            if (pass.length < 6) { errEl.textContent='Mật khẩu phải có ít nhất 6 ký tự.'; errEl.classList.remove('hidden'); return; }
+            if (pass !== confirmPass) { errEl.textContent='Mật khẩu xác nhận không khớp!'; errEl.classList.remove('hidden'); return; }
+            const btn=document.getElementById('btnRegSubmit'); btn.disabled=true; btn.textContent='Đang tạo tài khoản...';
+            try {
+                const {data,error}=await supabase.auth.signUp({email:usernameEmail(rawUser),password:pass,options:{data:{username:rawUser}}});
+                if(error) throw error;
+                if(!data.session){ errEl.textContent='Tài khoản đã gửi đăng ký nhưng chưa có phiên đăng nhập. Hãy tắt Confirm email trong Supabase → Authentication → Providers → Email.'; errEl.classList.remove('hidden'); return; }
+                authUser=data.user;
+                const profile=await fetchMyProfile(data.user.id);
+                startUserSession(profile.username);
+                showToast(`Tạo tài khoản thành công! Tặng bạn ${profile.freeBolts} ⚡ miễn phí hôm nay.`, 'success');
+            } catch(err){ errEl.textContent=err.message||'Không thể tạo tài khoản lúc này.'; errEl.classList.remove('hidden'); }
+            finally { btn.disabled=false; btn.textContent='Tạo tài khoản & Nhận 3 ⚡'; }
+        };
+
+        window.handleLogin = async (e) => {
+            e.preventDefault();
+            const errEl=document.getElementById('loginError'); errEl.classList.add('hidden');
+            const rawUser=document.getElementById('loginUsername').value.trim().toLowerCase();
+            const pass=document.getElementById('loginPassword').value;
+            const btn=document.getElementById('btnLoginSubmit'); btn.disabled=true; btn.textContent='Đang đăng nhập...';
+            try {
+                const {data,error}=await supabase.auth.signInWithPassword({email:usernameEmail(rawUser),password:pass});
+                if(error) throw error;
+                authUser=data.user;
+                const profile=await fetchMyProfile(data.user.id);
+                if(profile.status==='banned'){ await supabase.auth.signOut(); authUser=null; errEl.textContent=`Tài khoản đã bị khóa. Vui lòng liên hệ CSKH Zalo ${systemConfig.supportZalo}.`; errEl.classList.remove('hidden'); return; }
+                startUserSession(profile.username); showToast(`Chào mừng ${rawUser} quay trở lại!`,'success');
+            } catch(err){ errEl.textContent='Sai tên tài khoản hoặc mật khẩu, hoặc tài khoản chưa được kích hoạt.'; errEl.classList.remove('hidden'); }
+            finally { btn.disabled=false; btn.textContent='Đăng nhập ngay'; }
+        };
+
+        async function saveSessionToSupabase(_username) { /* Supabase Auth tự lưu phiên an toàn trong trình duyệt. */ }
+
+        async function startUserSession(username) {
+            if (unsubUserDoc) unsubUserDoc(); if (unsubUsageLogs) unsubUsageLogs(); if (unsubTransactions) unsubTransactions();
+            document.getElementById('authModal').classList.add('hidden');
+            document.getElementById('btnBoltBalance').classList.replace('hidden','flex');
+            document.getElementById('btnBuyBolts').classList.replace('hidden','flex');
+            document.getElementById('btnHistory').classList.replace('hidden','flex');
+            document.getElementById('userHeaderGroup').classList.replace('hidden','flex');
+            document.getElementById('headerUsername').textContent=username;
+            try { await supabase.rpc('get_my_profile'); } catch(e){ console.warn('Daily free reset:',e); }
+            const userRef=doc(db,'artifacts',appId,'public','data','users',username);
+            unsubUserDoc=onSnapshot(userRef,(snap)=>{
+                if(!snap.exists()){ logoutUser(); return; }
+                const data=snap.data();
+                if(data.status==='banned'){ showToast(`Tài khoản của bạn đã bị khóa! Liên hệ Zalo ${systemConfig.supportZalo}`,'error'); logoutUser(); return; }
+                currentUser=data; updateEnergyUI();
+            },(err)=>console.error('Profile listener:',err));
+            const logsCol=collection(db,'artifacts',appId,'public','data','usage_logs');
+            unsubUsageLogs=onSnapshot(logsCol,(snap)=>{
+                userUsageLogs=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.username===username).sort((a,b)=>(b.timestamp||'').localeCompare(a.timestamp||''));
+                if(!document.getElementById('historyModal').classList.contains('hidden')) renderHistoryList();
+            },(err)=>console.error('Usage listener:',err));
+            const txCol=collection(db,'artifacts',appId,'public','data','transactions');
+            unsubTransactions=onSnapshot(txCol,(snap)=>{
+                userTransactions=snap.docs.map(d=>({id:d.id,...d.data()})).filter(x=>x.username===username).sort((a,b)=>(b.createdAt||'').localeCompare(a.createdAt||''));
+                if(!document.getElementById('historyModal').classList.contains('hidden')) renderHistoryList();
+            },(err)=>console.error('Transaction listener:',err));
+        }
+
+        window.logoutUser = async () => {
+            if(unsubUserDoc) unsubUserDoc(); if(unsubUsageLogs) unsubUsageLogs(); if(unsubTransactions) unsubTransactions();
+            currentUser=null; authUser=null; await supabase.auth.signOut();
+            document.getElementById('authModal').classList.remove('hidden');
+            document.getElementById('btnBoltBalance').classList.replace('flex','hidden');
+            document.getElementById('btnBuyBolts').classList.replace('flex','hidden');
+            document.getElementById('btnHistory').classList.replace('flex','hidden');
+            document.getElementById('userHeaderGroup').classList.replace('flex','hidden');
+            document.getElementById('loginPassword').value='';
+        };
+
+        function updateEnergyUI() {
+            if (!currentUser) return;
+            const freeB = currentUser.freeBolts || 0;
+            const paidB = currentUser.paidBolts || 0;
+            const total = freeB + paidB;
+            document.getElementById('headerTotalBolts').textContent = total;
+            document.getElementById('headerFreeBolts').textContent = freeB;
+            document.getElementById('infoFreeBolts').textContent = `${freeB} ⚡`;
+            document.getElementById('infoPaidBolts').textContent = `${paidB} ⚡`;
+        }
+
+        // ==================== ĐẾM NGƯỢC ĐẾN 00:00 NGÀY MAI (GIỜ VN) ====================
+        function updateCountdown() {
+            const now = new Date();
+            const vnStr = now.toLocaleString('en-US', { timeZone: 'Asia/Ho_Chi_Minh' });
+            const vnNow = new Date(vnStr);
+            const tomorrow = new Date(vnNow);
+            tomorrow.setHours(24, 0, 0, 0);
+            const diff = Math.max(0, Math.floor((tomorrow - vnNow) / 1000));
+            const h = String(Math.floor(diff / 3600)).padStart(2, '0');
+            const m = String(Math.floor((diff % 3600) / 60)).padStart(2, '0');
+            const s = String(diff % 60).padStart(2, '0');
+            const el = document.getElementById('countdownTimer');
+            if (el) el.textContent = `${h}:${m}:${s}`;
+        }
+        setInterval(updateCountdown, 1000);
+
+        // ==================== MUA SẤM SÉT & THANH TOÁN QR ====================
+        window.openTopupModal = () => {
+            showTopupStep(1);
+            applySystemConfigToUI();
+            document.getElementById('topupModal').classList.remove('hidden');
+        };
+
+        window.showTopupStep = (step) => {
+            document.getElementById('topupStep1').classList.toggle('hidden', step !== 1);
+            document.getElementById('topupStep2').classList.toggle('hidden', step !== 2);
+        };
+
+        window.selectTopupAmount = (amt) => {
+            document.getElementById('customTopupAmount').value = amt;
+            updateTopupPreview();
+        };
+
+        window.updateTopupPreview = () => {
+            const amt = parseInt(document.getElementById('customTopupAmount').value) || 0;
+            const baseBolts = Math.floor(amt / (systemConfig.pricePerBolt || 1000));
+            const bolts = baseBolts + Math.floor(baseBolts * (Number(systemConfig.bonusPercent) || 0) / 100);
+            document.getElementById('topupReceiveBolts').textContent = `${bolts} ⚡`;
+        };
+
+        let creatingTopupRequest = false;
+        window.proceedToPaymentQR = async () => {
+            if (!authUser || !currentUser) {
+                showToast('Vui lòng đăng nhập trước khi tạo yêu cầu nạp.', 'error');
+                return;
+            }
+            const amt = parseInt(document.getElementById('customTopupAmount').value) || 0;
+            const minAmt = systemConfig.minTopupVnd || 10000;
+            if (amt < minAmt) {
+                showToast(`Số tiền nạp tối thiểu là ${minAmt.toLocaleString('vi-VN')} đ`, 'error');
+                return;
+            }
+            if (pendingOrder && pendingOrder.amount === amt) {
+                showTopupStep(2);
+                return;
+            }
+            if (creatingTopupRequest) return;
+            creatingTopupRequest = true;
+            const continueButton = document.querySelector('button[onclick="proceedToPaymentQR()"]');
+            if (continueButton) { continueButton.disabled = true; continueButton.classList.add('opacity-60'); }
+            try {
+                // Server decides price, bonus, transaction ID and transfer note. Never trust client-calculated bolts.
+                const provider = systemConfig.paymentProvider || 'MoMo';
+                const { data: order, error } = await supabase.rpc('create_topup_request', {
+                    p_amount_vnd: amt,
+                    p_provider: provider,
+                    p_payment_method: systemConfig.activePaymentMethod || provider.toLowerCase()
+                });
+                if (error) throw error;
+                if (!order?.id || !order?.transfer_note) throw new Error('Backend không trả về mã yêu cầu nạp hợp lệ.');
+                pendingOrder = {
+                    id: order.id,
+                    amount: Number(order.amount_vnd),
+                    bolts: Number(order.bolts),
+                    note: order.transfer_note,
+                    provider: order.provider
+                };
+
+                const accNum = systemConfig.paymentAccountNumber || '0338994627';
+                const accName = systemConfig.paymentAccountName || 'ADMIN K-ERASE';
+                document.getElementById('payProviderBadge').textContent = provider;
+                document.getElementById('payProviderText').textContent = provider;
+                document.getElementById('payAccNumber').textContent = accNum;
+                document.getElementById('payAccName').textContent = accName;
+                document.getElementById('payAmountDisplay').textContent = pendingOrder.amount.toLocaleString('vi-VN') + ' đ';
+                document.getElementById('payNoteDisplay').textContent = pendingOrder.note;
+                document.getElementById('payConfirmBolts').textContent = pendingOrder.bolts;
+
+                // Prefer admin-configured QR URL; otherwise generate the VietQR-compatible payload as before.
+                const qrImg = document.getElementById('payQrImage');
+                if (systemConfig.paymentQrUrl && systemConfig.paymentQrUrl.trim()) {
+                    qrImg.src = systemConfig.paymentQrUrl.trim();
+                } else {
+                    const qrPayload = `2|99|${accNum}|${accName}||0|0|${pendingOrder.amount}|${pendingOrder.note}|transfer_myqr`;
+                    qrImg.src = `https://api.qrserver.com/v1/create-qr-code/?size=240x240&data=${encodeURIComponent(qrPayload)}`;
+                }
+                showTopupStep(2);
+                lucide.createIcons();
+            } catch (err) {
+                console.error('Create top-up request:', err);
+                showToast(err.message || 'Không thể tạo yêu cầu nạp. Vui lòng thử lại.', 'error');
+            } finally {
+                creatingTopupRequest = false;
+                if (continueButton) { continueButton.disabled = false; continueButton.classList.remove('opacity-60'); }
+            }
+        };
+
+        window.confirmPaymentDone = async () => {
+            if (!pendingOrder || !currentUser || !authUser) return;
+            const btn=document.getElementById('btnConfirmPaid'); btn.disabled=true;
+            try {
+                // The pending order was already created on the server. This button does not credit balance.
+                showToast('Đã ghi nhận yêu cầu. Admin sẽ kiểm tra giao dịch thực tế trước khi cộng Sấm Sét.', 'success');
+                pendingOrder = null;
+                closeModal('topupModal');
+            } catch(err){ console.error(err); showToast(err.message||'Có lỗi xảy ra. Vui lòng thử lại.','error'); }
+            finally { btn.disabled=false; }
+        };
+
+        // ==================== LỊCH SỬ SỬ DỤNG & NẠP TIỀN ====================
+        window.openHistoryModal = () => {
+            document.getElementById('historyModal').classList.remove('hidden');
+            renderHistoryList();
+        };
+
+        window.switchHistoryTab = (tab) => {
+            activeHistoryTab = tab;
+            document.getElementById('histTabUsage').className = tab === 'usage'
+                ? 'py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white'
+                : 'py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white';
+            document.getElementById('histTabTx').className = tab === 'tx'
+                ? 'py-2 rounded-lg text-xs font-semibold bg-studio-800 text-white'
+                : 'py-2 rounded-lg text-xs font-medium text-zinc-400 hover:text-white';
+            renderHistoryList();
+        };
+
+        function renderHistoryList() {
+            const box = document.getElementById('historyContent');
+            if (activeHistoryTab === 'usage') {
+                if (userUsageLogs.length === 0) {
+                    box.innerHTML = '<div class="text-center text-zinc-500 py-8">Chưa có lịch sử xóa logo nào.</div>';
+                    return;
+                }
+                box.innerHTML = userUsageLogs.map(item => `
+                    <div class="p-3 rounded-xl bg-studio-950 border border-studio-800 flex items-center justify-between gap-3">
+                        <div class="min-w-0">
+                            <div class="font-semibold text-zinc-200 truncate">${item.prompt ? 'Tái tạo: ' + item.prompt : 'Xóa logo tự động AI'}</div>
+                            <div class="text-[11px] text-zinc-500 mt-0.5">${new Date(item.timestamp).toLocaleString('vi-VN')} • Nguồn: ${item.source === 'free' ? 'Miễn phí' : 'Đã mua'}</div>
+                        </div>
+                        <div class="text-right shrink-0">
+                            <div class="font-mono font-bold text-rose-400">-1 ⚡</div>
+                            <div class="text-[10px] text-zinc-400">Còn ${item.remainingTotal} ⚡</div>
+                        </div>
+                    </div>
+                `).join('');
+            } else {
+                if (userTransactions.length === 0) {
+                    box.innerHTML = '<div class="text-center text-zinc-500 py-8">Chưa có giao dịch nạp Sấm Sét nào.</div>';
+                    return;
+                }
+                box.innerHTML = userTransactions.map(tx => {
+                    const stBadge = tx.status === 'approved'
+                        ? '<span class="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-400 text-[10px] font-semibold">Thành công</span>'
+                        : (tx.status === 'rejected' ? '<span class="px-2 py-0.5 rounded-full bg-rose-500/15 text-rose-400 text-[10px] font-semibold">Từ chối</span>' : '<span class="px-2 py-0.5 rounded-full bg-amber-500/15 text-amber-400 text-[10px] font-semibold">Chờ duyệt</span>');
+                    return `
+                        <div class="p-3 rounded-xl bg-studio-950 border border-studio-800 flex items-center justify-between gap-3">
+                            <div>
+                                <div class="font-semibold text-zinc-200">${tx.provider} • ${tx.note}</div>
+                                <div class="text-[11px] text-zinc-500 mt-0.5">${new Date(tx.createdAt).toLocaleString('vi-VN')} • ${(tx.amountVnd || 0).toLocaleString('vi-VN')} đ</div>
+                            </div>
+                            <div class="text-right shrink-0 space-y-1">
+                                <div class="font-mono font-bold text-amber-400">+${tx.bolts} ⚡</div>
+                                ${stBadge}
+                            </div>
+                        </div>
+                    `;
+                }).join('');
+            }
+        }
+
+        // ==================== CANVAS & CÔNG CỤ XÓA LOGO AI ====================
+        const canvasState = {
+            width: 1200, height: 800,
+            zoom: 1, panX: 0, panY: 0,
+            maskMode: 'draw', brushSize: 40,
+            isDrawing: false, isPanning: false, spacePressed: false,
+            lastX: 0, lastY: 0,
+            baseCanvas: document.createElement('canvas'),
+            maskBuffer: document.createElement('canvas'),
+            compareSplit: false, comparePercent: 50,
+            history: [], historyIndex: -1,
+            exportFormat: 'image/png', exportLockRatio: true
+        };
+
+        const mainCanvas = document.getElementById('mainCanvas');
+        const mainCtx = mainCanvas.getContext('2d', { willReadFrequently: true });
+        const originalCanvas = document.getElementById('originalCanvas');
+        const originalCtx = originalCanvas.getContext('2d');
+        const overlayCanvas = document.getElementById('overlayCanvas');
+        const overlayCtx = overlayCanvas.getContext('2d');
+        const canvasViewport = document.getElementById('canvasViewport');
+        const workspaceArea = document.getElementById('workspaceArea');
+        const brushCursor = document.getElementById('brushCursor');
+
+        function resizeCanvases(w, h) {
+            canvasState.width = w; canvasState.height = h;
+            [mainCanvas, originalCanvas, overlayCanvas, canvasState.baseCanvas, canvasState.maskBuffer].forEach(c => {
+                c.width = w; c.height = h;
+            });
+            document.getElementById('statusDimensions').textContent = `${w} × ${h} px`;
+        }
+
+        function renderAll() {
+            mainCtx.clearRect(0, 0, canvasState.width, canvasState.height);
+            mainCtx.drawImage(canvasState.baseCanvas, 0, 0);
+            overlayCtx.clearRect(0, 0, canvasState.width, canvasState.height);
+            overlayCtx.save();
+            overlayCtx.globalAlpha = 0.58;
+            overlayCtx.drawImage(canvasState.maskBuffer, 0, 0);
+            overlayCtx.restore();
+        }
+
+        function saveHistory() {
+            canvasState.history = canvasState.history.slice(0, canvasState.historyIndex + 1);
+            canvasState.history.push(canvasState.baseCanvas.toDataURL('image/png'));
+            if (canvasState.history.length > 15) canvasState.history.shift();
+            canvasState.historyIndex = canvasState.history.length - 1;
+            updateHistoryBtns();
+        }
+
+        function updateHistoryBtns() {
+            document.getElementById('btnUndo').disabled = canvasState.historyIndex <= 0;
+            document.getElementById('btnRedo').disabled = canvasState.historyIndex >= canvasState.history.length - 1;
+        }
+
+        window.undo = () => {
+            if (canvasState.historyIndex <= 0) return;
+            canvasState.historyIndex--;
+            restoreHistoryImg(canvasState.history[canvasState.historyIndex]);
+            updateHistoryBtns();
+        };
+
+        window.redo = () => {
+            if (canvasState.historyIndex >= canvasState.history.length - 1) return;
+            canvasState.historyIndex++;
+            restoreHistoryImg(canvasState.history[canvasState.historyIndex]);
+            updateHistoryBtns();
+        };
+
+        function restoreHistoryImg(src) {
+            const img = new Image();
+            img.onload = () => {
+                canvasState.baseCanvas.getContext('2d').clearRect(0, 0, canvasState.width, canvasState.height);
+                canvasState.baseCanvas.getContext('2d').drawImage(img, 0, 0);
+                renderAll();
+            };
+            img.src = src;
+        }
+
+        window.setMaskMode = (mode) => {
+            canvasState.maskMode = mode;
+            const d = document.getElementById('btnMaskDraw');
+            const e = document.getElementById('btnMaskErase');
+            d.className = mode === 'draw'
+                ? 'py-2 rounded-lg text-xs font-semibold bg-rose-600 text-white flex items-center justify-center gap-1.5 shadow transition'
+                : 'py-2 rounded-lg text-xs font-medium bg-studio-800 hover:bg-studio-700 text-zinc-300 flex items-center justify-center gap-1.5 transition';
+            e.className = mode === 'erase'
+                ? 'py-2 rounded-lg text-xs font-semibold bg-violet-600 text-white flex items-center justify-center gap-1.5 shadow transition'
+                : 'py-2 rounded-lg text-xs font-medium bg-studio-800 hover:bg-studio-700 text-zinc-300 flex items-center justify-center gap-1.5 transition';
+        };
+
+        window.updateBrushSize = (val) => {
+            canvasState.brushSize = parseInt(val);
+            document.getElementById('valBrushSize').textContent = val + 'px';
+        };
+
+        window.clearMask = () => {
+            canvasState.maskBuffer.getContext('2d').clearRect(0, 0, canvasState.width, canvasState.height);
+            renderAll();
+        };
+
+        function hasMaskPixels() {
+            const d = canvasState.maskBuffer.getContext('2d').getImageData(0, 0, canvasState.width, canvasState.height).data;
+            for (let i = 3; i < d.length; i += 16) if (d[i] > 15) return true;
+            return false;
+        }
+
+        function paintMask(x1, y1, x2, y2) {
+            const ctx = canvasState.maskBuffer.getContext('2d');
+            ctx.save();
+            ctx.lineCap = 'round'; ctx.lineJoin = 'round';
+            ctx.lineWidth = canvasState.brushSize;
+            if (canvasState.maskMode === 'erase') {
+                ctx.globalCompositeOperation = 'destination-out';
+                ctx.strokeStyle = 'rgba(0,0,0,1)';
+            } else {
+                ctx.globalCompositeOperation = 'source-over';
+                ctx.strokeStyle = '#f43f5e';
+                ctx.shadowColor = '#f43f5e';
+                ctx.shadowBlur = 6;
+            }
+            ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2, y2); ctx.stroke();
+            ctx.restore();
+            renderAll();
+        }
+
+        // ==================== XỬ LÝ XÓA LOGO AI + TRỪ 1 ⚡ ====================
+        window.handleEraseLogoClick = async () => {
+            if (!currentUser) {
+                document.getElementById('authModal').classList.remove('hidden');
+                return;
+            }
+            if (!hasMaskPixels()) {
+                showToast('Vui lòng dùng cọ tô phủ lên vùng logo cần xóa trước!', 'error');
+                return;
+            }
+
+            const totalBolts = (currentUser.freeBolts || 0) + (currentUser.paidBolts || 0);
+            if (totalBolts < 1) {
+                updateCountdown();
+                document.getElementById('outOfEnergyModal').classList.remove('hidden');
+                return;
+            }
+
+            const promptText = document.getElementById('aiPromptInput').value.trim();
+            const loading = document.getElementById('aiLoadingOverlay');
+            const btn = document.getElementById('btnRunErase');
+            loading.classList.remove('hidden');
+            btn.disabled = true;
+
+            const originalCanvasSnapshot = canvasState.baseCanvas.toDataURL('image/png');
+            try {
+                let usedOfflineFallback = false;
+                try {
+                    // Gemini Edge Function atomically charges one bolt before calling the model
+                    // and automatically refunds it if the model request fails.
+                    await runGeminiInpainting(promptText);
+                } catch (apiErr) {
+                    if (apiErr?.status === 402 || /not enough bolts|insufficient bolts/i.test(apiErr?.message || '')) {
+                        updateCountdown();
+                        document.getElementById('outOfEnergyModal').classList.remove('hidden');
+                        return;
+                    }
+                    console.warn('Gemini fallback to smart local inpainting:', apiErr);
+                    runOfflineInpainting();
+                    usedOfflineFallback = true;
+                }
+
+                // The local/offline fallback is not handled by the Gemini function, so charge it here.
+                if (usedOfflineFallback) {
+                    const { data: usageResult, error: usageError } = await supabase.rpc('consume_bolt', { p_prompt: promptText });
+                    if (usageError) {
+                        // Do not let a concurrent balance change produce a free offline result.
+                        await restoreCanvasSnapshot(originalCanvasSnapshot);
+                        throw usageError;
+                    }
+                    if (usageResult && usageResult.error) {
+                        await restoreCanvasSnapshot(originalCanvasSnapshot);
+                        throw new Error(usageResult.error);
+                    }
+                }
+
+                const refreshed = await fetchMyProfile(authUser.id);
+                currentUser = refreshed; updateEnergyUI();
+                clearMask();
+                saveHistory();
+                renderAll();
+                showToast('Xóa logo thành công! (-1 ⚡)', 'success');
+            } catch (err) {
+                console.error(err);
+                showToast(err.message || 'Có lỗi xảy ra. Vui lòng thử lại.', 'error');
+            } finally {
+                loading.classList.add('hidden');
+                btn.disabled = false;
+            }
+        };
+
+        async function restoreCanvasSnapshot(dataUrl) {
+            await new Promise((resolve, reject) => {
+                const img = new Image();
+                img.onload = () => {
+                    const ctx = canvasState.baseCanvas.getContext('2d');
+                    ctx.clearRect(0, 0, canvasState.width, canvasState.height);
+                    ctx.drawImage(img, 0, 0, canvasState.width, canvasState.height);
+                    renderAll();
+                    resolve();
+                };
+                img.onerror = reject;
+                img.src = dataUrl;
+            });
+        }
+
+        async function runGeminiInpainting(userPrompt) {
+            const origBase64=canvasState.baseCanvas.toDataURL('image/png').split(',')[1];
+            const bwMask=document.createElement('canvas'); bwMask.width=canvasState.width; bwMask.height=canvasState.height;
+            const bwCtx=bwMask.getContext('2d'); bwCtx.fillStyle='#000000'; bwCtx.fillRect(0,0,canvasState.width,canvasState.height); bwCtx.drawImage(canvasState.maskBuffer,0,0);
+            const mData=bwCtx.getImageData(0,0,canvasState.width,canvasState.height);
+            for(let i=0;i<mData.data.length;i+=4){ if(mData.data[i]>50){mData.data[i]=255;mData.data[i+1]=255;mData.data[i+2]=255;mData.data[i+3]=255;} }
+            bwCtx.putImageData(mData,0,0);
+            const maskBase64=bwMask.toDataURL('image/png').split(',')[1];
+            const {data,error}=await supabase.functions.invoke('gemini-inpaint',{body:{imageBase64:origBase64,maskBase64,prompt:userPrompt||''}});
+            if(error) {
+                let message = error.message || 'Gemini Edge Function gặp lỗi.';
+                const status = error.context?.status;
+                try { const body = await error.context.clone().json(); if (body?.error) message = body.error; } catch (_) {}
+                const wrapped = new Error(message); wrapped.status = status; throw wrapped;
+            }
+            if(!data?.imageBase64) throw new Error(data?.error||'Không nhận được ảnh từ Gemini Edge Function');
+            await new Promise((resolve,reject)=>{
+                const aiImg=new Image();
+                aiImg.onload=()=>{const tempC=document.createElement('canvas');tempC.width=canvasState.width;tempC.height=canvasState.height;const tCtx=tempC.getContext('2d');tCtx.drawImage(aiImg,0,0,canvasState.width,canvasState.height);tCtx.globalCompositeOperation='destination-in';tCtx.drawImage(canvasState.maskBuffer,0,0);canvasState.baseCanvas.getContext('2d').drawImage(tempC,0,0);resolve();};
+                aiImg.onerror=reject; aiImg.src=`data:${data.mimeType||'image/png'};base64,${data.imageBase64}`;
+            });
+        }
+
+        function runOfflineInpainting() {
+            const w = canvasState.width, h = canvasState.height;
+            const baseCtx = canvasState.baseCanvas.getContext('2d');
+            const imgData = baseCtx.getImageData(0, 0, w, h);
+            const maskData = canvasState.maskBuffer.getContext('2d').getImageData(0, 0, w, h).data;
+            const pixels = imgData.data;
+
+            let minX = w, minY = h, maxX = 0, maxY = 0;
+            const isMasked = new Uint8Array(w * h);
+            for (let y = 0; y < h; y++) {
+                for (let x = 0; x < w; x++) {
+                    const idx = y * w + x;
+                    if (maskData[idx * 4 + 3] > 20) {
+                        isMasked[idx] = 1;
+                        if (x < minX) minX = x; if (x > maxX) maxX = x;
+                        if (y < minY) minY = y; if (y > maxY) maxY = y;
+                    }
+                }
+            }
+            if (minX > maxX) return;
+            minX = Math.max(1, minX - 2); minY = Math.max(1, minY - 2);
+            maxX = Math.min(w - 2, maxX + 2); maxY = Math.min(h - 2, maxY + 2);
+
+            const filled = new Uint8Array(w * h);
+            for (let i = 0; i < w * h; i++) filled[i] = isMasked[i] ? 0 : 1;
+            const dirs = [[-1,0],[1,0],[0,-1],[0,1],[-1,-1],[1,-1],[-1,1],[1,1]];
+
+            for (let iter = 0; iter < 140; iter++) {
+                const toFill = [];
+                for (let y = minY; y <= maxY; y++) {
+                    for (let x = minX; x <= maxX; x++) {
+                        const idx = y * w + x;
+                        if (filled[idx] === 0) {
+                            let r = 0, g = 0, b = 0, cnt = 0;
+                            for (const [dx, dy] of dirs) {
+                                const nIdx = (y + dy) * w + (x + dx);
+                                if (filled[nIdx] === 1) {
+                                    r += pixels[nIdx * 4]; g += pixels[nIdx * 4 + 1]; b += pixels[nIdx * 4 + 2]; cnt++;
+                                }
+                            }
+                            if (cnt > 0) toFill.push([idx, r / cnt, g / cnt, b / cnt]);
+                        }
+                    }
+                }
+                if (toFill.length === 0) break;
+                for (const [idx, r, g, b] of toFill) {
+                    pixels[idx * 4] = r; pixels[idx * 4 + 1] = g; pixels[idx * 4 + 2] = b; pixels[idx * 4 + 3] = 255;
+                    filled[idx] = 1;
+                }
+            }
+            baseCtx.putImageData(imgData, 0, 0);
+        }
+
+        // ==================== ZOOM, PAN, SO SÁNH & TẢI ẢNH ====================
+        function updateViewport() {
+            canvasViewport.style.transform = `translate(${canvasState.panX}px, ${canvasState.panY}px) scale(${canvasState.zoom})`;
+            document.getElementById('statusZoom').textContent = Math.round(canvasState.zoom * 100) + '%';
+        }
+        window.adjustZoom = (delta) => {
+            canvasState.zoom = Math.min(4, Math.max(0.2, canvasState.zoom + delta));
+            updateViewport();
+        };
+        window.fitToScreen = () => {
+            const rect = workspaceArea.getBoundingClientRect();
+            const pad = 48;
+            canvasState.zoom = Math.min((rect.width - pad) / canvasState.width, (rect.height - pad) / canvasState.height, 1);
+            canvasState.panX = 0; canvasState.panY = 0;
+            updateViewport();
+        };
+
+        window.toggleCompareSplit = () => {
+            canvasState.compareSplit = !canvasState.compareSplit;
+            document.getElementById('compareDivider').classList.toggle('hidden', !canvasState.compareSplit);
+            originalCanvas.classList.toggle('hidden', !canvasState.compareSplit);
+            if (canvasState.compareSplit) updateCompareClip(50);
+        };
+        function updateCompareClip(pct) {
+            canvasState.comparePercent = Math.max(0, Math.min(100, pct));
+            document.getElementById('compareDivider').style.left = canvasState.comparePercent + '%';
+            originalCanvas.style.clipPath = `inset(0 ${100 - canvasState.comparePercent}% 0 0)`;
+        }
+
+        function loadImageFile(file) {
+            const reader = new FileReader();
+            reader.onload = ev => {
+                const img = new Image();
+                img.onload = () => {
+                    resizeCanvases(img.width, img.height);
+                    canvasState.baseCanvas.getContext('2d').drawImage(img, 0, 0);
+                    originalCtx.drawImage(img, 0, 0);
+                    canvasState.history = []; canvasState.historyIndex = -1;
+                    clearMask(); saveHistory(); renderAll(); fitToScreen();
+                    showToast(`Đã tải ảnh (${img.width} × ${img.height} px)`, 'success');
+                };
+                img.src = ev.target.result;
+            };
+            reader.readAsDataURL(file);
+        }
+
+        window.loadSampleLogoImage = () => {
+            const w = 1200, h = 800;
+            resizeCanvases(w, h);
+            const ctx = canvasState.baseCanvas.getContext('2d');
+            const sky = ctx.createLinearGradient(0, 0, 0, h * 0.65);
+            sky.addColorStop(0, '#1e1b4b'); sky.addColorStop(0.5, '#be185d'); sky.addColorStop(1, '#fb923c');
+            ctx.fillStyle = sky; ctx.fillRect(0, 0, w, h * 0.65);
+            ctx.beginPath(); ctx.arc(w * 0.5, h * 0.52, 90, 0, Math.PI * 2); ctx.fillStyle = '#fef08a'; ctx.fill();
+            const sea = ctx.createLinearGradient(0, h * 0.65, 0, h);
+            sea.addColorStop(0, '#9a3412'); sea.addColorStop(0.5, '#312e81'); sea.addColorStop(1, '#09090b');
+            ctx.fillStyle = sea; ctx.fillRect(0, h * 0.65, w, h * 0.35);
+
+            // Logo mẫu góc phải dưới
+            ctx.fillStyle = 'rgba(255,255,255,0.92)';
+            ctx.beginPath(); ctx.roundRect(w - 310, h - 120, 270, 80, 14); ctx.fill();
+            ctx.fillStyle = '#e11d48'; ctx.font = 'bold 26px Inter'; ctx.fillText('DEMO LOGO', w - 285, h - 78);
+            ctx.fillStyle = '#3f3f46'; ctx.font = '600 14px Inter'; ctx.fillText('TÔ ĐỎ LÊN ĐÂY ĐỂ XÓA', w - 285, h - 54);
+
+            originalCtx.drawImage(canvasState.baseCanvas, 0, 0);
+            canvasState.history = []; canvasState.historyIndex = -1;
+            clearMask(); saveHistory(); renderAll(); fitToScreen();
+        };
+
+        // ==================== XUẤT FILE THÔNG MINH ====================
+        window.openExportModal = () => {
+            document.getElementById('exportOrigDims').textContent = `${canvasState.width} × ${canvasState.height} px`;
+            document.getElementById('exportWidth').value = canvasState.width;
+            document.getElementById('exportHeight').value = canvasState.height;
+            document.getElementById('exportModal').classList.remove('hidden');
+            updateExportEstimate();
+        };
+        window.toggleExportLockRatio = () => {
+            canvasState.exportLockRatio = !canvasState.exportLockRatio;
+            document.getElementById('btnLockRatio').innerHTML = canvasState.exportLockRatio
+                ? '<i data-lucide="lock" class="w-3.5 h-3.5"></i> Khóa tỷ lệ gốc'
+                : '<i data-lucide="unlock" class="w-3.5 h-3.5 text-zinc-400"></i> <span class="text-zinc-400">Tự do</span>';
+            lucide.createIcons();
+        };
+        window.onExportDimInput = (axis) => {
+            const wEl = document.getElementById('exportWidth');
+            const hEl = document.getElementById('exportHeight');
+            const ratio = canvasState.width / canvasState.height;
+            if (canvasState.exportLockRatio) {
+                if (axis === 'w') hEl.value = Math.max(1, Math.round((parseInt(wEl.value) || canvasState.width) / ratio));
+                else wEl.value = Math.max(1, Math.round((parseInt(hEl.value) || canvasState.height) * ratio));
+            }
+            updateExportEstimate();
+        };
+        window.setExportScale = (mult) => {
+            document.getElementById('exportWidth').value = Math.round(canvasState.width * mult);
+            document.getElementById('exportHeight').value = Math.round(canvasState.height * mult);
+            updateExportEstimate();
+        };
+        window.setExport4K = () => {
+            const ratio = canvasState.width / canvasState.height;
+            document.getElementById('exportWidth').value = 3840;
+            document.getElementById('exportHeight').value = Math.round(3840 / ratio);
+            updateExportEstimate();
+        };
+        window.setExportFormat = (fmt) => {
+            canvasState.exportFormat = fmt;
+            document.querySelectorAll('.fmt-btn').forEach(b => {
+                b.className = b.dataset.fmt === fmt
+                    ? 'fmt-btn py-2 rounded-xl bg-violet-600 text-white text-xs font-bold'
+                    : 'fmt-btn py-2 rounded-xl bg-studio-800 hover:bg-studio-700 text-zinc-300 text-xs font-bold';
+            });
+            document.getElementById('exportQualityWrap').classList.toggle('hidden', fmt === 'image/png');
+            updateExportEstimate();
+        };
+        window.updateExportEstimate = () => {
+            const w = parseInt(document.getElementById('exportWidth').value) || canvasState.width;
+            const h = parseInt(document.getElementById('exportHeight').value) || canvasState.height;
+            const q = parseInt(document.getElementById('exportQualitySlider').value) / 100;
+            document.getElementById('exportQualityVal').textContent = Math.round(q * 100) + '%';
+            let bytes = w * h * (canvasState.exportFormat === 'image/png' ? 1.6 : 0.4 * q);
+            const kb = Math.round(bytes / 1024);
+            document.getElementById('exportEstSize').textContent = kb > 1024 ? `~ ${(kb / 1024).toFixed(2)} MB` : `~ ${kb} KB`;
+        };
+        window.executeExport = () => {
+            const w = Math.max(16, parseInt(document.getElementById('exportWidth').value) || canvasState.width);
+            const h = Math.max(16, parseInt(document.getElementById('exportHeight').value) || canvasState.height);
+            const q = parseInt(document.getElementById('exportQualitySlider').value) / 100;
+            const out = document.createElement('canvas');
+            out.width = w; out.height = h;
+            const ctx = out.getContext('2d');
+            if (canvasState.exportFormat === 'image/jpeg') { ctx.fillStyle = '#ffffff'; ctx.fillRect(0, 0, w, h); }
+            ctx.drawImage(canvasState.baseCanvas, 0, 0, w, h);
+            const ext = canvasState.exportFormat === 'image/jpeg' ? 'jpg' : (canvasState.exportFormat === 'image/webp' ? 'webp' : 'png');
+            const a = document.createElement('a');
+            a.href = out.toDataURL(canvasState.exportFormat, q);
+            a.download = `K-Erase-AI-${w}x${h}.${ext}`;
+            document.body.appendChild(a); a.click(); a.remove();
+            closeModal('exportModal');
+            showToast(`Đã tải xuống ảnh ${w}×${h}.${ext}`, 'success');
+        };
+
+        // ==================== TIỆN ÍCH CHUNG ====================
+        window.openBoltInfoModal = () => document.getElementById('boltInfoModal').classList.remove('hidden');
+        window.openSupportModal = () => document.getElementById('supportModal').classList.remove('hidden');
+        window.closeModal = (id) => document.getElementById(id).classList.add('hidden');
+
+        window.copyText = (text) => {
+            const ta = document.createElement('textarea');
+            ta.value = text; document.body.appendChild(ta); ta.select();
+            document.execCommand('copy'); ta.remove();
+            showToast(`Đã sao chép: ${text}`, 'info');
+        };
+
+        function showToast(msg, type = 'info') {
+            const box = document.getElementById('toastContainer');
+            const styles = {
+                info: 'bg-studio-800 border-studio-600 text-zinc-100',
+                success: 'bg-emerald-950/95 border-emerald-500/50 text-emerald-200',
+                error: 'bg-rose-950/95 border-rose-500/50 text-rose-200'
+            };
+            const el = document.createElement('div');
+            el.className = `px-4 py-2.5 rounded-xl border text-xs font-medium shadow-2xl transition-all duration-300 ${styles[type] || styles.info}`;
+            el.textContent = msg;
+            box.appendChild(el);
+            setTimeout(() => { el.style.opacity = '0'; setTimeout(() => el.remove(), 300); }, 3200);
+        }
+
+        // ==================== SỰ KIỆN CHUỘT, CẢM ỨNG & PHÍM TẮT ====================
+        function getCoords(e) {
+            const rect = overlayCanvas.getBoundingClientRect();
+            const cx = e.touches ? e.touches[0].clientX : e.clientX;
+            const cy = e.touches ? e.touches[0].clientY : e.clientY;
+            return { x: (cx - rect.left) * (canvasState.width / rect.width), y: (cy - rect.top) * (canvasState.height / rect.height), cx, cy };
+        }
+
+        function setupEvents() {
+            document.getElementById('mainFileInput').addEventListener('change', e => {
+                if (e.target.files[0]) loadImageFile(e.target.files[0]);
+                e.target.value = '';
+            });
+            workspaceArea.addEventListener('dragover', e => { e.preventDefault(); document.getElementById('dropOverlay').classList.remove('hidden'); });
+            workspaceArea.addEventListener('dragleave', () => document.getElementById('dropOverlay').classList.add('hidden'));
+            workspaceArea.addEventListener('drop', e => {
+                e.preventDefault(); document.getElementById('dropOverlay').classList.add('hidden');
+                if (e.dataTransfer.files[0]) loadImageFile(e.dataTransfer.files[0]);
+            });
+            workspaceArea.addEventListener('wheel', e => { e.preventDefault(); adjustZoom(e.deltaY < 0 ? 0.1 : -0.1); }, { passive: false });
+
+            const onStart = e => {
+                const p = getCoords(e);
+                canvasState.lastX = p.x; canvasState.lastY = p.y;
+                if (canvasState.spacePressed) {
+                    canvasState.isPanning = true;
+                    canvasState.panStartX = p.cx - canvasState.panX;
+                    canvasState.panStartY = p.cy - canvasState.panY;
+                    return;
+                }
+                canvasState.isDrawing = true;
+                paintMask(p.x, p.y, p.x + 0.1, p.y + 0.1);
+            };
+            const onMove = e => {
+                const p = getCoords(e);
+                if (!canvasState.spacePressed) {
+                    const s = Math.max(8, canvasState.brushSize * canvasState.zoom);
+                    brushCursor.style.display = 'block';
+                    brushCursor.style.width = s + 'px'; brushCursor.style.height = s + 'px';
+                    brushCursor.style.left = p.cx + 'px'; brushCursor.style.top = p.cy + 'px';
+                }
+                if (canvasState.isPanning) {
+                    canvasState.panX = p.cx - canvasState.panStartX;
+                    canvasState.panY = p.cy - canvasState.panStartY;
+                    updateViewport(); return;
+                }
+                if (canvasState.isDrawing) {
+                    paintMask(canvasState.lastX, canvasState.lastY, p.x, p.y);
+                    canvasState.lastX = p.x; canvasState.lastY = p.y;
+                }
+            };
+            const onEnd = () => { canvasState.isDrawing = false; canvasState.isPanning = false; };
+
+            overlayCanvas.addEventListener('mousedown', onStart);
+            window.addEventListener('mousemove', onMove);
+            window.addEventListener('mouseup', onEnd);
+            overlayCanvas.addEventListener('mouseleave', () => brushCursor.style.display = 'none');
+            overlayCanvas.addEventListener('touchstart', e => { e.preventDefault(); onStart(e); }, { passive: false });
+            overlayCanvas.addEventListener('touchmove', e => { e.preventDefault(); onMove(e); }, { passive: false });
+            overlayCanvas.addEventListener('touchend', onEnd);
+
+            // Thanh kéo so sánh
+            let dragDiv = false;
+            document.getElementById('compareDivider').addEventListener('mousedown', e => { e.stopPropagation(); dragDiv = true; });
+            window.addEventListener('mousemove', e => {
+                if (!dragDiv) return;
+                const rect = mainCanvas.getBoundingClientRect();
+                updateCompareClip(((e.clientX - rect.left) / rect.width) * 100);
+            });
+            window.addEventListener('mouseup', () => dragDiv = false);
+
+            // Phím tắt
+            window.addEventListener('keydown', e => {
+                if (e.target.tagName === 'INPUT' || e.target.tagName === 'TEXTAREA') return;
+                if (e.code === 'Space') { canvasState.spacePressed = true; overlayCanvas.style.cursor = 'grab'; brushCursor.style.display = 'none'; }
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') { e.preventDefault(); undo(); }
+                if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') { e.preventDefault(); redo(); }
+                if (e.key === '[') {
+                    canvasState.brushSize = Math.max(5, canvasState.brushSize - 5);
+                    document.getElementById('brushSizeSlider').value = canvasState.brushSize;
+                    updateBrushSize(canvasState.brushSize);
+                }
+                if (e.key === ']') {
+                    canvasState.brushSize = Math.min(150, canvasState.brushSize + 5);
+                    document.getElementById('brushSizeSlider').value = canvasState.brushSize;
+                    updateBrushSize(canvasState.brushSize);
+                }
+            });
+            window.addEventListener('keyup', e => {
+                if (e.code === 'Space') { canvasState.spacePressed = false; overlayCanvas.style.cursor = 'crosshair'; }
+            });
+        }
+
+        // Khởi chạy ứng dụng
+        window.onload = () => {
+            setupEvents();
+            loadSampleLogoImage();
+            initSupabase();
+        };
+    </script>
+</body>
+</html>
